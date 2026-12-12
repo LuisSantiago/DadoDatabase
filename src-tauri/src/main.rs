@@ -105,7 +105,7 @@ async fn connection_status(state:tauri::State<'_,sessions::Sessions>)->Result<st
 #[tauri::command]
 async fn set_idle_timeout(state:tauri::State<'_,sessions::Sessions>,seconds:u64)->Result<(),String>{state.set_idle(seconds);Ok(())}
 fn startup_path()->std::path::PathBuf{
-    let base=std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let base=std::env::var_os("LOCALAPPDATA").or_else(||std::env::var_os("XDG_STATE_HOME")).map(std::path::PathBuf::from).or_else(||std::env::var_os("HOME").map(|h|std::path::PathBuf::from(h).join(".local").join("state"))).unwrap_or_else(||std::path::PathBuf::from("."));
     base.join("DadoDatabase").join("startup.log")
 }
 fn startup_log(message:&str){
@@ -130,5 +130,5 @@ fn main(){
         });
         startup_log("Desktop setup completed");Ok(())
     }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
-    if let Err(e)=result{startup_log(&format!("Startup failed: {e}"));eprintln!("DadoDatabase startup failed: {e}");}
+    if let Err(e)=result{startup_log(&format!("Startup failed: {e}"));eprintln!("DadoDatabase startup failed: {e}");std::process::exit(1);}
 }

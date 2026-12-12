@@ -88,7 +88,7 @@ npm run tauri -- icon app-icon.svg
 npm run tauri -- dev
 ```
 
-Build installers with `npm run tauri -- build`. Run the TypeScript checks with `npm run build`, tests with `node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts`, and Rust tests with `cargo test --manifest-path src-tauri/Cargo.toml`.
+Build installers with `npm run tauri -- build`. Run the TypeScript checks with `npm run build`, tests with `node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts tests/preferences.test.mts`, and Rust tests with `cargo test --manifest-path src-tauri/Cargo.toml`.
 
 For release signing and current technical limits, see [Release guide](docs/releasing.md) and [Development notes](docs/development.md).
 

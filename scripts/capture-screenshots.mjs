@@ -18,6 +18,7 @@ try{
    if(cmd==='load_workspace')return JSON.stringify({profiles:[profile],favorites:[{id:'fav',profileId:'demo',name:'Recent orders',sql:"SELECT * FROM orders WHERE status = 'paid';"}],history:[],theme:'dark',language:'en',checkUpdates:false});
    if(cmd==='save_workspace'||cmd==='frontend_ready'||cmd==='set_idle_timeout')return null;
    if(cmd==='connection_status')return {demo:'connected'};
+   if(cmd==='reconnect'||cmd==='disconnect')return null;
    if(cmd==='plugin:app|version')return '0.5.0';
    if(cmd==='run_query'){
     const sql=args.sql.toLowerCase();
@@ -46,4 +47,17 @@ try{
  if(await page.locator('.diagram-table').count()!==4)throw Error('Expected four demo tables');
  if(pageErrors.length)throw Error('Browser errors: '+pageErrors.map(e=>e.message).join('; '));
  await page.screenshot({path:dir+'/relationships.png'});
+ await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.getByRole('button',{name:'Connections',exact:true}).click();
+ await page.getByText('Idle disconnect (seconds)',{exact:true}).waitFor();
+ await page.getByLabel('Idle disconnect (seconds)',{exact:false}).fill('30');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.getByRole('button',{name:'Connections',exact:true}).click();
+ if(await page.getByLabel('Idle disconnect (seconds)',{exact:false}).inputValue()!=='30')throw Error('Settings were not saved');
+ await page.getByRole('button',{name:'Cancel',exact:true}).click();
+ page.on('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Reconnect',exact:true}).click();
+ await page.getByText('Connection restored.',{exact:true}).waitFor();
+ if(pageErrors.length)throw Error('Browser errors: '+pageErrors.map(e=>e.message).join('; '));
 }finally{await browser.close()}

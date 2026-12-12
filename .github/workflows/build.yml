@@ -43,7 +43,7 @@ jobs:
       - run: npm install
       - run: npm run tauri -- icon app-icon.svg
       - run: npm run build
-      - run: node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts
+      - run: node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts tests/preferences.test.mts
       - run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
       - run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       - name: Install MSI and smoke-test desktop startup
@@ -55,7 +55,7 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP "dadodatabase-msi.log"
           $install = Start-Process msiexec.exe -ArgumentList @('/i', ('"' + $msi.FullName + '"'), '/qn', '/norestart', '/l*v', ('"' + $log + '"')) -PassThru -Wait
           if ($install.ExitCode -notin @(0,3010)) { Get-Content $log -Tail 80; throw "MSI installation failed: $($install.ExitCode)" }
-          $app = Get-ChildItem "$env:ProgramFiles\DadoDatabase" -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -In @('dabase.exe','dadodatabase.exe') | Select-Object -First 1
+          $app = Get-ChildItem "$env:ProgramFiles\DadoDatabase" -Filter *.exe -Recurse -ErrorAction SilentlyContinue | Where-Object Name -In @('dabase.exe','dadodatabase.exe') | Select-Object -First 1
           if (!$app) { throw "Installed executable not found" }
           $startup = Join-Path $env:LOCALAPPDATA "DadoDatabase\startup.log"
           Remove-Item $startup -ErrorAction SilentlyContinue
@@ -76,7 +76,7 @@ jobs:
           name: Windows-startup-diagnostics
           path: |
             ${{ runner.temp }}/dadodatabase-msi.log
-            ${{ env.LOCALAPPDATA }}/DadoDatabase/startup.log
+            ~/AppData/Local/DadoDatabase/startup.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
