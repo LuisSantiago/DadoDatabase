@@ -1,0 +1,87 @@
+name: Sign Windows preview with SignPath
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main' && github.repository == 'LuisSantiago/DadoDatabase'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check SignPath onboarding
+        shell: pwsh
+        env:
+          ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          ARTIFACT: ${{ vars.SIGNPATH_ARTIFACT_SLUG }}
+          TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if (!$env:ORG -or !$env:PROJECT -or !$env:POLICY -or !$env:ARTIFACT -or !$env:TOKEN) { throw 'SignPath onboarding is incomplete. See docs/code-signing.md.' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm install
+      - run: npm run tauri -- icon app-icon.svg
+      - run: npm run build
+      - run: node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts tests/preferences.test.mts
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
+      - run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles msi
+      - name: Stage unsigned own binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path sign-input | Out-Null
+          Copy-Item src-tauri/target/x86_64-pc-windows-msvc/release/dabase.exe sign-input/DadoDatabase.exe
+          Copy-Item src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi sign-input/
+      - uses: actions/upload-artifact@v4
+        id: unsigned
+        with:
+          name: unsigned-windows-signpath-input
+          path: sign-input/
+          if-no-files-found: error
+      - uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-output
+      - name: Verify trusted Authenticode signatures
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem signed-output -Recurse -Filter DadoDatabase.exe | Select-Object -First 1
+          $msi = Get-ChildItem signed-output -Recurse -Filter *.msi | Select-Object -First 1
+          if (!$exe -or !$msi) { throw 'Signed EXE or MSI missing' }
+          foreach ($file in @($exe,$msi)) {
+            $sig = Get-AuthenticodeSignature -FilePath $file.FullName
+            if ($sig.Status -ne 'Valid') { throw "Invalid signature on $($file.Name): $($sig.Status)" }
+            Write-Host $sig.SignerCertificate.Subject
+          }
+          $install = Start-Process msiexec.exe -ArgumentList @('/i', ('"' + $msi.FullName + '"'), '/qn', '/norestart') -PassThru -Wait
+          if ($install.ExitCode -notin @(0,3010)) { throw "MSI installation failed: $($install.ExitCode)" }
+          $installed = Get-ChildItem "$env:ProgramFiles\DadoDatabase" -Recurse -Filter dabase.exe | Select-Object -First 1
+          if (!$installed -or (Get-AuthenticodeSignature $installed.FullName).Status -ne 'Valid') { throw 'The installed EXE must also be signed' }
+          New-Item -ItemType Directory -Force -Path distribution, portable | Out-Null
+          Copy-Item $exe.FullName portable/DadoDatabase.exe
+          Copy-Item docs/portable.txt portable/
+          Copy-Item $msi.FullName distribution/
+          Compress-Archive -Path portable/* -DestinationPath distribution/DadoDatabase_x64_signed_portable.zip -Force
+          Get-ChildItem distribution -File | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-signed-windows
+          path: distribution/
+          if-no-files-found: error

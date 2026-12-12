@@ -19,15 +19,22 @@ A lightweight, cross-platform SQL client built with Rust and Tauri.</p>
   <a href="https://github.com/LuisSantiago/DadoDatabase/issues/new/choose"><img alt="Bugs and suggestions" src="https://img.shields.io/badge/Bugs%20%26%20suggestions-GitHub-4E4E4D?style=for-the-badge&logo=github"></a>
 </p>
 
+## Try it online
+
+<p><a href="https://luissantiago.github.io/DadoDatabase/"><img alt="Try online demo" src="https://img.shields.io/badge/Try%20online%20demo-SQLite-E84823?style=for-the-badge"></a></p>
+
+The browser demo runs a disposable SQLite sample shop locally, with fictional data, SQL editing, schema browsing, ER diagrams and settings. External connections and desktop updates are disabled. Reload to reset the sample. The demo link becomes available once GitHub Pages deployment succeeds.
+
 ## Download
 
 <p>
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Windows-MSI-E84823?style=for-the-badge"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml"><img alt="Download portable Windows ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge"></a>
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for macOS" src="https://img.shields.io/badge/macOS-DMG-4E4E4D?style=for-the-badge&logo=apple&logoColor=white"></a>
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Linux" src="https://img.shields.io/badge/Linux-AppImage%20%2F%20DEB-E84823?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
-Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI only), macOS Apple Silicon and Intel, and Linux x64 are build targets. **Until the first release is published**, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Buttons deliberately point to the release list rather than guessing asset filenames.
+Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI and portable ZIP), macOS Apple Silicon and Intel, and Linux x64 are build targets. **Until the first release is published**, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Buttons deliberately point to the release list rather than guessing asset filenames.
 
 ## A database client that stays out of your way
 
@@ -96,11 +103,18 @@ For release signing and current technical limits, see [Release guide](docs/relea
 
 [Report a bug](https://github.com/LuisSantiago/DadoDatabase/issues/new?template=bug_report.md) · [Request a feature](https://github.com/LuisSantiago/DadoDatabase/issues/new?template=feature_request.md) · [Buy me a coffee](https://github.com/sponsors/LuisSantiago)
 
-The project is publicly hosted. No explicit software license has been verified; see repository files for applicable licensing terms.
+The source code is available under the [MIT license](LICENSE). Third-party dependencies retain their respective licenses.
+
+## Code signing policy
+
+Windows previews are currently unsigned. We are preparing an application to SignPath Foundation; no signing service or trusted publisher is claimed until acceptance and verification. See [code signing policy](docs/code-signing.md), [privacy policy](docs/privacy.md), and [license](LICENSE). Keep Windows security protections enabled.
 
 ## Changelog
 
 ### 0.5.0 — Unreleased
+
+- Browser demo with a local, disposable SQLite database and no external connections.
+- Portable Windows ZIP in CI; documented Authenticode signing process and MIT license.
 
 - Lightweight Windows MSI-only distribution with WebView2 downloaded only when needed and an installed-app startup smoke test.
 - Persistent database sessions, configurable idle disconnect, status and manual reconnect.

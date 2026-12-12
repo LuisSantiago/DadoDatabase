@@ -1,0 +1,17 @@
+DadoDatabase for Windows — portable preview
+
+1. Extract the ZIP to a normal folder.
+2. Run DadoDatabase.exe. No MSI installation is required.
+3. Microsoft Edge WebView2 Runtime must already be installed.
+   Official download: https://developer.microsoft.com/microsoft-edge/webview2/
+
+This preview is not Authenticode-signed. Windows Smart App Control may
+block it even when extracted from a ZIP. Do not disable your host's
+security protections; use the browser demo or an isolated test VM.
+
+Settings and saved connections use the normal per-user app data folder.
+Passwords use the Windows credential store, not files next to the EXE.
+Deleting the extracted folder removes the executable, not user data.
+Use disposable credentials and sample data in testing.
+
+Source: https://github.com/LuisSantiago/DadoDatabase

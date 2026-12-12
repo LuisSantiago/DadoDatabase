@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "demo": "vite --mode demo --host 127.0.0.1",
+    "build:demo": "tsc --noEmit && vite build --mode demo --base=./ --outDir dist-demo"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
@@ -17,7 +19,8 @@
     "lucide-react": "^0.468.0",
     "@tauri-apps/plugin-updater": "^2.0.0",
     "@tauri-apps/plugin-process": "^2.0.0",
-    "@tauri-apps/plugin-opener": "^2.0.0"
+    "@tauri-apps/plugin-opener": "^2.0.0",
+    "sql.js": "^1.13.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
@@ -25,6 +28,7 @@
     "@types/react-dom": "^18.3.0",
     "typescript": "^5.6.3",
     "vite": "^6.0.0",
-    "@vitejs/plugin-react": "^4.3.4"
+    "@vitejs/plugin-react": "^4.3.4",
+    "@types/sql.js": "^1.4.9"
   }
 }
