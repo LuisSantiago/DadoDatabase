@@ -83,6 +83,8 @@ The following are screenshots of the actual React interface in a browser using f
 2. Review TLS and SSH settings, then test and save. SQLite uses an existing local file.
 3. Open a table or run a query. Use right-click to edit values, filter results or navigate relationships.
 
+Open **Schema designer** from a connection, table structure or ER diagram. Enable **Allow schema designer changes** on a writable connection to apply reviewed DDL; otherwise the designer only generates SQL. See [supported schema operations and limitations](docs/schema-designer.md).
+
 Use a restricted database account for read-only access. Review SQL writes before confirming them. Never include connection URLs, passwords or confidential query results in public reports.
 
 ## Build from source
@@ -95,7 +97,7 @@ npm run tauri -- icon app-icon.svg
 npm run tauri -- dev
 ```
 
-Build installers with `npm run tauri -- build`. Run the TypeScript checks with `npm run build`, tests with `node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts tests/preferences.test.mts`, and Rust tests with `cargo test --manifest-path src-tauri/Cargo.toml`.
+Build installers with `npm run tauri -- build`. Run the TypeScript checks with `npm run build`, tests with `node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts tests/preferences.test.mts tests/ddl.test.mts`, and Rust tests with `cargo test --manifest-path src-tauri/Cargo.toml`.
 
 For release signing and current technical limits, see [Release guide](docs/releasing.md) and [Development notes](docs/development.md).
 
@@ -111,7 +113,14 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 
 ## Changelog
 
-### 0.5.0 — Unreleased
+### 0.6.0 — Schema designer
+
+- Visual DDL operations for five database engines, with per-engine capabilities, ordered composite indexes and relationships, SQL preview, change queue, export, typed confirmation and catalog refresh.
+- Connection-level permission for the visual designer; SQL server privileges remain the security boundary.
+- Advanced SQL for engine-specific objects and reviewed migrations. No automatic destructive SQLite rebuild.
+- Schema designer available in the local browser demo.
+
+### 0.5.0
 
 - Browser demo with a local, disposable SQLite database and no external connections.
 - Portable Windows ZIP in CI; documented Authenticode signing process and MIT license.

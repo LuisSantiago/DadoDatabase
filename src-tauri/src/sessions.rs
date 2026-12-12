@@ -66,7 +66,7 @@ mod tests{
     async fn idle_reconnect_and_session_reuse(){
         let path=std::env::temp_dir().join(format!("dado-session-{}-{}.sqlite",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         let c=SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path).create_if_missing(true)).await.unwrap();c.close().await.unwrap();
-        let p=Profile{id:"session".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:false,ssh:None};
+        let p=Profile{id:"session".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:false,ssh:None,allow_schema_changes:false};
         let r=Sessions::new();r.set_idle(1);
         r.query(p.clone(),Secrets::default(),false,"CREATE TEMP TABLE temp_test (id INTEGER)",100,5,5,true).await.unwrap();
         r.query(p.clone(),Secrets::default(),false,"INSERT INTO temp_test VALUES (42)",100,5,5,true).await.unwrap();

@@ -16,7 +16,7 @@ export async function installDemoBridge(){
  INSERT INTO products VALUES(1,'Mechanical keyboard',89.95),(2,'USB-C hub',39.50),(3,'Monitor stand',55.00);
  INSERT INTO orders VALUES(1048,1,125.00,'paid','2026-12-10 12:45:00'),(1047,2,89.90,'paid','2026-12-10 11:10:00'),(1046,3,210.00,'pending','2026-12-09 16:30:00'),(1045,1,49.50,'paid','2026-12-09 10:30:00');
  INSERT INTO order_items VALUES(1,1048,1,1),(2,1048,2,1),(3,1047,3,1),(4,1046,1,2);`);
- const profile={id:'demo',name:'Sample shop',engine:'sqlite',host:'',port:0,database:'sample.db',user:'',tls:false,readOnly:false,ssh:null,remember:false};
+ const profile={id:'demo',name:'Sample shop',engine:'sqlite',host:'',port:0,database:'sample.db',user:'',tls:false,readOnly:false,allowSchemaChanges:true,ssh:null,remember:false};
  let workspace=JSON.stringify({profiles:[profile],favorites:[{id:'sample-query',profileId:'demo',name:'Orders and customers',sql:'SELECT o.id,c.name,o.total,o.status FROM orders o JOIN customers c ON c.id=o.customer_id ORDER BY o.id DESC;'}],history:[],theme:'dark',language:'en',checkUpdates:false,recoveredTabs:[{id:'sample-tab',profileId:'demo',title:'Sample query',sql:'SELECT * FROM orders ORDER BY id DESC;'}]});
  let status='disconnected',last=0,idle=120,cb=0,hasConnected=false;
  const callbacks=new Map<number,Function>();
@@ -38,6 +38,7 @@ export async function installDemoBridge(){
    case 'plugin:opener|open_url':{const url=String(args.url||'');if(/^https:\/\/github\.com\/(sponsors\/LuisSantiago|LuisSantiago\/DadoDatabase\/issues\/new)(?:\?|$)/i.test(url)){window.open(url,'_blank','noopener,noreferrer');return null;}throw Error('External action unavailable in demo.');}
    case 'run_query':{
     if(args.profile?.id!=='demo')throw Error('Only the sample SQLite database is available.');
+    if(args.schemaChange&&(!args.confirmed||args.profile.readOnly||!args.profile.allowSchemaChanges))throw Error('Schema designer changes are not allowed.');
     expiry();
     if(hasConnected&&status!=='connected'&&args.autoReconnect===false)throw Error('Connection closed. Use Reconnect.');
     const start=performance.now(),max=args.catalog?20000:Math.max(100,Math.min(20000,Number(args.rowLimit)||1000));

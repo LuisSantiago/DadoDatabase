@@ -31,6 +31,7 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run build:demo
+      - run: node --experimental-strip-types --test tests/ddl.test.mts
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - name: Test production demo bundle
