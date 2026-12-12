@@ -149,7 +149,7 @@ const en:Record<string,string>={
   "Filtro activo": "Active filter",
   "Ir a la tabla": "Go to table",
   "Ver referencias en": "View references in",
-  "Conservar consultas sin guardar antes de actualizar.": "Save any unsaved queries before updating.",
+  "Conservar consultas sin guardar antes de actualizar.": "Install the signed update and restart? SQL tabs will be restored; table results will not.",
   "Apoyar el proyecto": "Support the project",
   "Actualizar": "Update",
   "No se pudo abrir el navegador.": "Could not open browser.",

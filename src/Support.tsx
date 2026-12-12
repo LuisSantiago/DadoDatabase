@@ -27,7 +27,7 @@ export const Support=forwardRef<SupportHandle,Props>(function Support({version,l
  useEffect(()=>{if(ready&&auto&&!checked.current){checked.current=true;void look()}},[ready,auto]);
  async function install(){
   if(!pending||busy||lock.current)return;
-  if(!confirm(t('Conservar consultas sin guardar antes de actualizar.')))return;
+  if(!confirm(lang==='es'?'¿Instalar la actualización firmada y reiniciar? Se recuperarán las pestañas SQL, pero no los resultados de las tablas.':t('Conservar consultas sin guardar antes de actualizar.')))return;
   lock.current=true;setInstalling(true);setStatus('Descargando e instalando…');
   try{await beforeInstall();await pending.downloadAndInstall();await relaunch()}
   catch{setStatus('No se pudo instalar la actualización.');setInstalling(false);lock.current=false}
