@@ -1,0 +1,94 @@
+use crate::{err,Profile,Secrets,ResultSet,tunnel};
+use sqlx::{Connection,Row,Column,ValueRef,Either,Executor,postgres::{PgConnectOptions,PgConnection,PgSslMode},mysql::{MySqlConnectOptions,MySqlConnection,MySqlSslMode},sqlite::{SqliteConnectOptions,SqliteConnection}};
+use futures_util::TryStreamExt;
+use tokio_util::compat::TokioAsyncWriteCompatExt;
+const MAX:usize=1000;
+fn bytes(b:Vec<u8>)->String { let mut s=String::from("0x");for x in b.iter().take(128){use std::fmt::Write;let _=write!(s,"{x:02x}");}if b.len()>128{s.push_str("…");}s }
+macro_rules! value {
+    ($row:expr,$i:expr; $($ty:ty),*) => {{
+        if $row.try_get_raw($i).map(|v|v.is_null()).unwrap_or(false){None}
+        else {
+            let mut out:Option<String>=None;
+            $(if out.is_none(){if let Ok(v)=$row.try_get::<$ty,_>($i){out=Some(v.to_string());}})*
+            if out.is_none(){if let Ok(v)=$row.try_get::<Vec<u8>,_>($i){out=Some(bytes(v));}}
+            Some(out.unwrap_or_else(|| format!("[tipo no representado: {}]", sqlx::TypeInfo::name($row.columns()[$i].type_info()))))
+        }
+    }};
+}
+macro_rules! collect {
+    ($conn:expr,$sql:expr; $($ty:ty),*) => {{
+        let mut result=ResultSet::default();
+        let mut stream=$conn.fetch_many(sqlx::query($sql));
+        while let Some(item)=stream.try_next().await.map_err(err)?{
+            match item {
+                Either::Left(q)=>result.affected+=q.rows_affected(),
+                Either::Right(row)=>{
+                    let cols:Vec<String>=row.columns().iter().map(|c|c.name().to_owned()).collect();
+                    if result.columns.is_empty(){result.columns=cols.clone();}
+                    if cols!=result.columns || result.rows.len()>=MAX {result.truncated=true;continue;}
+                    result.rows.push((0..cols.len()).map(|i|value!(row,i; $($ty),*)).collect());
+                }
+            }
+        }
+        Ok(result)
+    }};
+}
+pub async fn run(p:Profile,s:Secrets,sql:String)->Result<ResultSet,String>{
+    if p.engine=="sqlite" {
+        if p.ssh.is_some(){return Err("SQLite remoto no admitido; selecciona un archivo local".into());}
+        let options=SqliteConnectOptions::new().filename(&p.database).read_only(p.read_only).create_if_missing(false);
+        let mut c=SqliteConnection::connect_with(&options).await.map_err(err)?;
+        return collect!((&mut c),&sql; bool,i64,f64,String,chrono::NaiveDate,chrono::NaiveDateTime);
+    }
+    let tunnel=match p.ssh.clone(){Some(ssh)=>Some(tunnel::open(ssh,s.ssh_password.clone(),p.host.clone(),p.port).await?),None=>None};
+    let (host,port)=match &tunnel{Some(t)=>("127.0.0.1",t.port),None=>(p.host.as_str(),p.port)};
+    match p.engine.as_str(){
+        "postgres"=>{
+            let opts=PgConnectOptions::new().host(host).port(port).username(&p.user).password(&s.password).database(&p.database)
+                .ssl_mode(if p.tls{PgSslMode::VerifyFull}else{PgSslMode::Disable});
+            let mut c=PgConnection::connect_with(&opts).await.map_err(err)?;
+            if p.read_only{sqlx::query("BEGIN READ ONLY").execute(&mut c).await.map_err(err)?;}
+            collect!((&mut c),&sql; bool,i16,i32,i64,f32,f64,bigdecimal::BigDecimal,String,uuid::Uuid,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)
+        },
+        "mysql"|"mariadb"=>{
+            let opts=MySqlConnectOptions::new().host(host).port(port).username(&p.user).password(&s.password).database(&p.database)
+                .ssl_mode(if p.tls{MySqlSslMode::VerifyIdentity}else{MySqlSslMode::Disabled});
+            let mut c=MySqlConnection::connect_with(&opts).await.map_err(err)?;
+            if p.read_only{sqlx::query("START TRANSACTION READ ONLY").execute(&mut c).await.map_err(err)?;}
+            collect!((&mut c),&sql; i8,i16,i32,i64,u8,u16,u32,u64,f32,f64,bigdecimal::BigDecimal,String,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)
+        },
+        "mssql"=>{
+            // SQL Server permissions are enforced by the database account, not by a client-side parser.
+            let mut cfg=tiberius::Config::new();cfg.host(&p.host);cfg.port(p.port);cfg.database(&p.database);
+            cfg.authentication(tiberius::AuthMethod::sql_server(&p.user,&s.password));
+            cfg.encryption(if p.tls{tiberius::EncryptionLevel::Required}else{tiberius::EncryptionLevel::Off});
+            let tcp=tokio::net::TcpStream::connect((host,port)).await.map_err(err)?;tcp.set_nodelay(true).map_err(err)?;
+            let mut c=tiberius::Client::connect(cfg,tcp.compat_write()).await.map_err(err)?;
+            let mut stream=c.simple_query(&sql).await.map_err(err)?;
+            let mut result=ResultSet::default();
+            while let Some(item)=stream.try_next().await.map_err(err)?{
+                match item{
+                    tiberius::QueryItem::Metadata(m)=>{let cols:Vec<String>=m.columns().iter().map(|c|c.name().to_string()).collect();if result.columns.is_empty(){result.columns=cols;}else{result.truncated=true;}},
+                    tiberius::QueryItem::Row(row)=>{
+                        if result.rows.len()>=MAX || result.truncated{result.truncated=true;continue;}
+                        let values=row.into_iter().map(|v| match v {
+                            tiberius::ColumnData::String(x)=>x.map(|s|s.into_owned()),
+                            tiberius::ColumnData::Binary(x)=>x.map(|s|bytes(s.into_owned())),
+                            tiberius::ColumnData::I32(x)=>x.map(|v|v.to_string()),
+                            tiberius::ColumnData::I64(x)=>x.map(|v|v.to_string()),
+                            tiberius::ColumnData::I16(x)=>x.map(|v|v.to_string()),
+                            tiberius::ColumnData::U8(x)=>x.map(|v|v.to_string()),
+                            tiberius::ColumnData::F32(x)=>x.map(|v|v.to_string()),
+                            tiberius::ColumnData::F64(x)=>x.map(|v|v.to_string()),
+                            tiberius::ColumnData::Bit(x)=>x.map(|v|v.to_string()),
+                            other=>Some(format!("{other:?}"))
+                        }).collect();
+                        result.rows.push(values);
+                    }
+                }
+            }
+            Ok(result)
+        },
+        _=>Err("Motor desconocido".into())
+    }
+}
