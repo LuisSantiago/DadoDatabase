@@ -65,5 +65,14 @@ try{
  await page.waitForFunction(()=>window.__demoReconnectCalls===1);
  await page.locator('footer .status-message').filter({hasText:'Connection restored.'}).waitFor();
  await page.locator('.connection-state.connected').waitFor();
+ await page.locator('aside').getByRole('button',{name:'Schema designer',exact:true}).click();
+ const designer=page.getByRole('dialog',{name:'Schema designer'});
+ await designer.waitFor();
+ await designer.locator('nav').getByRole('button',{name:'Create index',exact:true}).click();
+ await designer.getByLabel('Table',{exact:true}).selectOption(JSON.stringify(['public','orders']));
+ await designer.getByLabel('Name',{exact:true}).fill('idx_orders_status');
+ await designer.getByLabel('status',{exact:true}).check();
+ await designer.getByRole('button',{name:'Add to plan',exact:true}).click();
+ await page.screenshot({path:dir+'/schema-designer.png'});
  if(pageErrors.length)throw Error('Browser errors: '+pageErrors.map(e=>e.message).join('; '));
 }finally{await browser.close()}

@@ -2,7 +2,8 @@ import {type Engine,type TableRef,qualified,quote,literal} from './schema.ts';
 export type ColumnDraft={name:string;type:string;nullable:boolean;primary:boolean;unique:boolean;identity:boolean;defaultKind:'none'|'null'|'text'|'number'|'now';defaultValue:string};
 export type DdlStep={sql:string;warning?:string};
 export type Action='createTable'|'renameTable'|'dropTable'|'truncate'|'copyTable'|'addColumn'|'renameColumn'|'dropColumn'|'alterType'|'alterNull'|'setDefault'|'dropDefault'|'createIndex'|'dropIndex'|'addPrimary'|'dropPrimary'|'addUnique'|'addCheck'|'dropConstraint'|'addForeign'|'dropForeign'|'createSchema'|'dropSchema'|'createDatabase'|'dropDatabase'|'createView'|'dropView'|'createSequence'|'dropSequence'|'advanced';
-export type Draft={action:Action;table:TableRef;name:string;column:string;columns:string[];definition:ColumnDraft;newColumns:ColumnDraft[];target:TableRef;targetColumns:string[];unique:boolean;method:string;onDelete:string;onUpdate:string;expression:string;sql:string};
+export type InlineForeign={name:string;columns:string[];target:TableRef;targetColumns:string[];onDelete:string;onUpdate:string};
+export type Draft={inlineForeign?:InlineForeign[];action:Action;table:TableRef;name:string;column:string;columns:string[];definition:ColumnDraft;newColumns:ColumnDraft[];target:TableRef;targetColumns:string[];unique:boolean;method:string;onDelete:string;onUpdate:string;expression:string;sql:string};
 export const newColumn=():ColumnDraft=>({name:'',type:'INTEGER',nullable:true,primary:false,unique:false,identity:false,defaultKind:'none',defaultValue:''});
 const mysql=(e:Engine)=>e==='mysql'||e==='mariadb';
 const ensure=(condition:boolean,message:string)=>{if(!condition)throw Error(message)};
@@ -21,7 +22,7 @@ export function typeSql(input:string,e:Engine){
  return normalized;
 }
 function defaultSql(c:ColumnDraft,e:Engine){
- switch(c.defaultKind){case 'none':return '';case 'null':ensure(c.nullable&&!c.primary,'NOT NULL cannot have a NULL default.');return 'NULL';case 'text':return literal(c.defaultValue,e);case 'number':ensure(/^[+-]?\d+(?:\.\d+)?$/.test(c.defaultValue),'Enter a valid number.');return c.defaultValue;case 'now':return 'CURRENT_TIMESTAMP';}
+ switch(c.defaultKind){case 'none':return '';case 'null':ensure(c.nullable&&!c.primary,'NOT NULL cannot have a NULL default.');return 'NULL';case 'text':return mysql(e)?'('+literal(c.defaultValue,e)+')':literal(c.defaultValue,e);case 'number':ensure(/^[+-]?\d+(?:\.\d+)?$/.test(c.defaultValue),'Enter a valid number.');return c.defaultValue;case 'now':return 'CURRENT_TIMESTAMP';}
 }
 function colSql(c:ColumnDraft,e:Engine,inlinePk=false){
  let t=typeSql(c.type,e),s=id(c.name,e)+' '+t;
@@ -62,11 +63,12 @@ export function buildDDL(d:Draft,e:Engine):DdlStep[]{
   ensure(d.newColumns.filter(c=>c.identity).length<=1,'Only one identity column is supported by this form.');
   const definitions=d.newColumns.map(c=>colSql(c,e,inline&&c.primary));
   if(pk.length&&!inline)definitions.push('PRIMARY KEY ('+pk.map(c=>id(c.name,e)).join(', ')+')');
+  for(const fk of d.inlineForeign??[]){ensure(fk.columns.every(c=>d.newColumns.some(x=>x.name===c)),'Foreign key source columns must exist in the new table.');const rules=e==='mssql'?['NO ACTION','CASCADE','SET NULL','SET DEFAULT']:mysql(e)?['NO ACTION','RESTRICT','CASCADE','SET NULL']:['NO ACTION','RESTRICT','CASCADE','SET NULL','SET DEFAULT'];ensure(fk.columns.length>0&&fk.columns.length===fk.targetColumns.length&&new Set(fk.columns).size===fk.columns.length&&new Set(fk.targetColumns).size===fk.targetColumns.length,'Select matching foreign key columns.');ensure(rules.includes(fk.onDelete)&&rules.includes(fk.onUpdate),'Unsupported referential action.');definitions.push('CONSTRAINT '+id(fk.name,e)+' FOREIGN KEY ('+fk.columns.map(c=>id(c,e)).join(', ')+') REFERENCES '+table(fk.target,e)+' ('+fk.targetColumns.map(c=>id(c,e)).join(', ')+') ON DELETE '+fk.onDelete+' ON UPDATE '+fk.onUpdate);}
   return step('CREATE TABLE '+obj()+' (\n  '+definitions.join(',\n  ')+'\n)');
  }
  case 'renameTable':return step(e==='mssql'?'EXEC sp_rename '+literal(t(),e)+', '+literal(d.name,e)+", N'OBJECT'":a()+'RENAME TO '+n(),'Dependencies and saved queries may need updating.');
  case 'dropTable':return step('DROP TABLE '+t(),destructive);
- case 'truncate':return step(e==='sqlite'?'DELETE FROM '+t():'TRUNCATE TABLE '+t(),destructive+' SQLite DELETE does not reset identity counters.');
+ case 'truncate':return step(e==='sqlite'?'DELETE FROM '+t():'TRUNCATE TABLE '+t(),destructive+(e==='sqlite'?' SQLite DELETE does not reset identity counters.':''));
  case 'copyTable':return step(e==='postgres'?'CREATE TABLE '+obj()+' (LIKE '+t()+' INCLUDING ALL)':mysql(e)?'CREATE TABLE '+obj()+' LIKE '+t():e==='sqlite'?'CREATE TABLE '+obj()+' AS SELECT * FROM '+t():'SELECT * INTO '+obj()+' FROM '+t(),e==='postgres'||mysql(e)?'Structure copy only. Foreign keys, triggers and some attributes are not copied.':'Data copy only. Constraints, indexes and triggers are not preserved.');
  case 'addColumn':ensure(!d.definition.primary&&!d.definition.identity,'Use a separate key operation or Advanced SQL for identity on an existing table.');ensure(e!=='sqlite'||(!d.definition.unique&&d.definition.defaultKind!=='now'),'SQLite ADD COLUMN cannot add UNIQUE or CURRENT_TIMESTAMP here.');return step(a()+(e==='mssql'?'ADD ':'ADD COLUMN ')+colSql(d.definition,e));
  case 'renameColumn':return step(e==='mssql'?'EXEC sp_rename '+literal(t()+'.'+c(),e)+', '+literal(d.name,e)+", N'COLUMN'":a()+'RENAME COLUMN '+c()+' TO '+n(),'Requires a modern engine version. Review dependent queries.');
