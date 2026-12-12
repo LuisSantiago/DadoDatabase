@@ -13,12 +13,14 @@ try{
   const catalog=Object.entries(fields).flatMap(([name,cols])=>cols.map(([c,type,nullable,pk])=>['public',name,c,type,nullable,null,pk]));
   const relations=[['public','orders','fk_customer','public','customers','customer_id','id','1'],['public','order_items','fk_order','public','orders','order_id','id','1'],['public','order_items','fk_product','public','products','product_id','id','1']];
   const result=(columns,rows)=>({columns,rows,affected:0,truncated:false,elapsedMs:24});
-  let cb=0;
+  let cb=0,connectionState='connected';
+  window.__demoReconnectCalls=0;
   window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback:()=>++cb,unregisterCallback:()=>{},invoke:async(cmd,args={})=>{
    if(cmd==='load_workspace')return JSON.stringify({profiles:[profile],favorites:[{id:'fav',profileId:'demo',name:'Recent orders',sql:"SELECT * FROM orders WHERE status = 'paid';"}],history:[],theme:'dark',language:'en',checkUpdates:false});
    if(cmd==='save_workspace'||cmd==='frontend_ready'||cmd==='set_idle_timeout')return null;
-   if(cmd==='connection_status')return {demo:'connected'};
-   if(cmd==='reconnect'||cmd==='disconnect')return null;
+   if(cmd==='connection_status')return {demo:connectionState};
+   if(cmd==='reconnect'){window.__demoReconnectCalls++;connectionState='connected';return null;}
+   if(cmd==='disconnect'){connectionState='disconnected';return null;}
    if(cmd==='plugin:app|version')return '0.5.0';
    if(cmd==='run_query'){
     const sql=args.sql.toLowerCase();
@@ -57,7 +59,11 @@ try{
  if(await page.getByLabel('Idle disconnect (seconds)',{exact:false}).inputValue()!=='30')throw Error('Settings were not saved');
  await page.getByRole('button',{name:'Cancel',exact:true}).click();
  page.on('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Disconnect',exact:true}).click();
+ await page.locator('.connection-state.disconnected').waitFor();
  await page.getByRole('button',{name:'Reconnect',exact:true}).click();
- await page.getByText('Connection restored.',{exact:true}).waitFor();
+ await page.waitForFunction(()=>window.__demoReconnectCalls===1);
+ await page.locator('footer .status-message').filter({hasText:'Connection restored.'}).waitFor();
+ await page.locator('.connection-state.connected').waitFor();
  if(pageErrors.length)throw Error('Browser errors: '+pageErrors.map(e=>e.message).join('; '));
 }finally{await browser.close()}

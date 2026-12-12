@@ -71,14 +71,6 @@ jobs:
             Get-Content $startup
           } finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
       - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Windows'
-        with:
-          name: Windows-startup-diagnostics
-          path: |
-            ${{ runner.temp }}/dadodatabase-msi.log
-            ~/AppData/Local/DadoDatabase/startup.log
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
         with:
           name: DadoDatabase-${{ matrix.target }}
           path: |
@@ -87,3 +79,27 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.AppImage
           if-no-files-found: error
+      - name: Collect Windows startup diagnostics
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:GITHUB_WORKSPACE 'startup-diagnostics'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $files = @(
+            (Join-Path $env:RUNNER_TEMP 'dadodatabase-msi.log'),
+            (Join-Path $env:LOCALAPPDATA 'DadoDatabase\startup.log')
+          )
+          foreach ($file in $files) {
+            if (Test-Path -LiteralPath $file) {
+              Copy-Item -LiteralPath $file -Destination $dest -Force
+            }
+          }
+      - name: Upload optional Windows startup diagnostics
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-startup-diagnostics
+          path: startup-diagnostics/
+          if-no-files-found: ignore
