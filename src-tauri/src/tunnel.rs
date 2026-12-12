@@ -23,7 +23,7 @@ pub async fn open(cfg:Ssh, secret:String, target:String, port:u16)->Result<Tunne
                 if cfg.known_hosts.is_empty(){return Err("Indica un archivo known_hosts verificado".into());}
                 known.read_file(Path::new(&cfg.known_hosts),KnownHostFileKind::OpenSSH).map_err(err)?;
                 let (key,_)=sess.host_key().ok_or("SSH sin clave de servidor")?;
-                if known.check_port(&cfg.host,cfg.port,key)!=CheckResult::Match{return Err("Clave SSH desconocida o distinta; verifica known_hosts fuera de Dabase".into());}
+                if !matches!(known.check_port(&cfg.host, cfg.port, key), CheckResult::Match){return Err("Clave SSH desconocida o distinta; verifica known_hosts fuera de Dabase".into());}
                 match cfg.auth.as_str(){
                     "key"=>sess.userauth_pubkey_file(&cfg.user,None,Path::new(&cfg.key_path),if secret.is_empty(){None}else{Some(&secret)}).map_err(err)?,
                     "agent"=>sess.userauth_agent(&cfg.user).map_err(err)?,
