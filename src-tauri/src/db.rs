@@ -33,40 +33,65 @@ macro_rules! collect {
         Ok(result)
     }};
 }
-#[cfg(test)]
-pub async fn run(p:Profile,s:Secrets,sql:String)->Result<ResultSet,String>{run_limit(p,s,sql,1000).await}
-pub async fn run_limit(p:Profile,s:Secrets,sql:String,max:usize)->Result<ResultSet,String>{
-    if p.engine=="sqlite" {
-        if p.ssh.is_some(){return Err("SQLite remoto no admitido; selecciona un archivo local".into());}
-        let options=SqliteConnectOptions::new().filename(&p.database).read_only(p.read_only).create_if_missing(false);
-        let mut c=SqliteConnection::connect_with(&options).await.map_err(err)?;
-        return collect!((&mut c),&sql,max; i64,f64,String,bool,chrono::NaiveDate,chrono::NaiveDateTime);
+pub enum Driver {
+    Sqlite(SqliteConnection),
+    Postgres(PgConnection),
+    Mysql(MySqlConnection),
+    Mssql(tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>),
+}
+pub struct Session {
+    driver: Driver,
+    // Drop the database driver before its forwarding socket.
+    _tunnel: Option<tunnel::Tunnel>,
+    read_only: bool,
+}
+impl Session {
+    pub async fn connect(p:&Profile,s:&Secrets)->Result<Self,String>{
+        if p.engine=="sqlite" {
+            if p.ssh.is_some(){return Err("Remote SQLite is not supported; select a local file.".into());}
+            let opts=SqliteConnectOptions::new().filename(&p.database).read_only(p.read_only).create_if_missing(false);
+            let c=SqliteConnection::connect_with(&opts).await.map_err(err)?;
+            return Ok(Self{driver:Driver::Sqlite(c),_tunnel:None,read_only:p.read_only});
+        }
+        let tunnel=match p.ssh.clone(){Some(ssh)=>Some(tunnel::open(ssh,s.ssh_password.clone(),p.host.clone(),p.port).await?),None=>None};
+        let (host,port)=match &tunnel{Some(t)=>("127.0.0.1",t.port),None=>(p.host.as_str(),p.port)};
+        let driver=match p.engine.as_str(){
+            "postgres"=>{
+                let opts=PgConnectOptions::new().host(host).port(port).username(&p.user).password(&s.password).database(&p.database).ssl_mode(if p.tls{PgSslMode::VerifyFull}else{PgSslMode::Disable});
+                Driver::Postgres(PgConnection::connect_with(&opts).await.map_err(err)?)
+            },
+            "mysql"|"mariadb"=>{
+                let opts=MySqlConnectOptions::new().host(host).port(port).username(&p.user).password(&s.password).database(&p.database).ssl_mode(if p.tls{MySqlSslMode::VerifyIdentity}else{MySqlSslMode::Disabled});
+                Driver::Mysql(MySqlConnection::connect_with(&opts).await.map_err(err)?)
+            },
+            "mssql"=>{
+                let mut cfg=tiberius::Config::new();cfg.host(&p.host);cfg.port(p.port);cfg.database(&p.database);
+                cfg.authentication(tiberius::AuthMethod::sql_server(&p.user,&s.password));
+                cfg.encryption(if p.tls{tiberius::EncryptionLevel::Required}else{tiberius::EncryptionLevel::Off});
+                let tcp=tokio::net::TcpStream::connect((host,port)).await.map_err(err)?;tcp.set_nodelay(true).map_err(err)?;
+                Driver::Mssql(tiberius::Client::connect(cfg,tcp.compat_write()).await.map_err(err)?)
+            },
+            _=>return Err("Unknown database engine".into())
+        };
+        Ok(Self{driver,_tunnel:tunnel,read_only:p.read_only})
     }
-    let tunnel=match p.ssh.clone(){Some(ssh)=>Some(tunnel::open(ssh,s.ssh_password.clone(),p.host.clone(),p.port).await?),None=>None};
-    let (host,port)=match &tunnel{Some(t)=>("127.0.0.1",t.port),None=>(p.host.as_str(),p.port)};
-    match p.engine.as_str(){
-        "postgres"=>{
-            let opts=PgConnectOptions::new().host(host).port(port).username(&p.user).password(&s.password).database(&p.database)
-                .ssl_mode(if p.tls{PgSslMode::VerifyFull}else{PgSslMode::Disable});
-            let mut c=PgConnection::connect_with(&opts).await.map_err(err)?;
-            if p.read_only{sqlx::query("BEGIN READ ONLY").execute(&mut c).await.map_err(err)?;}
-            collect!((&mut c),&sql,max; bool,i16,i32,i64,f32,f64,bigdecimal::BigDecimal,String,uuid::Uuid,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)
-        },
-        "mysql"|"mariadb"=>{
-            let opts=MySqlConnectOptions::new().host(host).port(port).username(&p.user).password(&s.password).database(&p.database)
-                .ssl_mode(if p.tls{MySqlSslMode::VerifyIdentity}else{MySqlSslMode::Disabled});
-            let mut c=MySqlConnection::connect_with(&opts).await.map_err(err)?;
-            if p.read_only{sqlx::query("START TRANSACTION READ ONLY").execute(&mut c).await.map_err(err)?;}
-            collect!((&mut c),&sql,max; i8,i16,i32,i64,u8,u16,u32,u64,f32,f64,bigdecimal::BigDecimal,String,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)
-        },
-        "mssql"=>{
-            // SQL Server permissions are enforced by the database account, not by a client-side parser.
-            let mut cfg=tiberius::Config::new();cfg.host(&p.host);cfg.port(p.port);cfg.database(&p.database);
-            cfg.authentication(tiberius::AuthMethod::sql_server(&p.user,&s.password));
-            cfg.encryption(if p.tls{tiberius::EncryptionLevel::Required}else{tiberius::EncryptionLevel::Off});
-            let tcp=tokio::net::TcpStream::connect((host,port)).await.map_err(err)?;tcp.set_nodelay(true).map_err(err)?;
-            let mut c=tiberius::Client::connect(cfg,tcp.compat_write()).await.map_err(err)?;
-            let mut stream=c.simple_query(&sql).await.map_err(err)?;
+    pub async fn query(&mut self,sql:&str,max:usize)->Result<ResultSet,String>{
+        match &mut self.driver{
+            Driver::Sqlite(c)=>collect!((&mut *c),sql,max; i64,f64,String,bool,chrono::NaiveDate,chrono::NaiveDateTime);,
+            Driver::Postgres(c)=>{
+                if self.read_only{sqlx::query("BEGIN READ ONLY").execute(&mut *c).await.map_err(err)?;}
+                let result:Result<ResultSet,String>=async {collect!((&mut *c),sql,max; bool,i16,i32,i64,f32,f64,bigdecimal::BigDecimal,String,uuid::Uuid,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)}.await;
+                if self.read_only{sqlx::query("ROLLBACK").execute(&mut *c).await.map_err(err)?;}
+                result
+            },
+            Driver::Mysql(c)=>{
+                if self.read_only{sqlx::query("START TRANSACTION READ ONLY").execute(&mut *c).await.map_err(err)?;}
+                let result:Result<ResultSet,String>=async {collect!((&mut *c),sql,max; i8,i16,i32,i64,u8,u16,u32,u64,f32,f64,bigdecimal::BigDecimal,String,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)}.await;
+                if self.read_only{sqlx::query("ROLLBACK").execute(&mut *c).await.map_err(err)?;}
+                result
+            },
+            Driver::Mssql(c)=>{
+            let mut stream=c.simple_query(sql).await.map_err(err)?;
             let mut result=ResultSet::default();
             while let Some(item)=stream.try_next().await.map_err(err)?{
                 match item{
@@ -90,9 +115,13 @@ pub async fn run_limit(p:Profile,s:Secrets,sql:String,max:usize)->Result<ResultS
                 }
             }
             Ok(result)
-        },
-        _=>Err("Motor desconocido".into())
+            }
+        }
     }
+}
+#[cfg(test)]
+pub async fn run(p:Profile,s:Secrets,sql:String)->Result<ResultSet,String>{
+    Session::connect(&p,&s).await?.query(&sql,1000).await
 }
 
 #[cfg(test)]

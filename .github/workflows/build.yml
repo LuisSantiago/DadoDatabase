@@ -14,7 +14,7 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            bundles: nsis,msi
+            bundles: msi
           - os: macos-15
             target: aarch64-apple-darwin
             bundles: dmg
@@ -46,11 +46,42 @@ jobs:
       - run: node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts
       - run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
       - run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Install MSI and smoke-test desktop startup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem "src-tauri/target/${{ matrix.target }}/release/bundle/msi" -Filter *.msi | Select-Object -First 1
+          if (!$msi) { throw "MSI not found" }
+          $log = Join-Path $env:RUNNER_TEMP "dadodatabase-msi.log"
+          $install = Start-Process msiexec.exe -ArgumentList @('/i', ('"' + $msi.FullName + '"'), '/qn', '/norestart', '/l*v', ('"' + $log + '"')) -PassThru -Wait
+          if ($install.ExitCode -notin @(0,3010)) { Get-Content $log -Tail 80; throw "MSI installation failed: $($install.ExitCode)" }
+          $app = Get-ChildItem "$env:ProgramFiles\DadoDatabase" -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -In @('dabase.exe','dadodatabase.exe') | Select-Object -First 1
+          if (!$app) { throw "Installed executable not found" }
+          $startup = Join-Path $env:LOCALAPPDATA "DadoDatabase\startup.log"
+          Remove-Item $startup -ErrorAction SilentlyContinue
+          $process = Start-Process $app.FullName -PassThru
+          try {
+            for ($i=0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $process.Refresh()
+              if ($process.HasExited) { if (Test-Path $startup) { Get-Content $startup }; throw "App exited: $($process.ExitCode)" }
+              if ((Test-Path $startup) -and (Select-String -Path $startup -Pattern "Frontend ready" -Quiet)) { break }
+            }
+            if (!(Test-Path $startup) -or !(Select-String -Path $startup -Pattern "Frontend ready" -Quiet)) { if (Test-Path $startup) { Get-Content $startup }; throw "Frontend did not start" }
+            Get-Content $startup
+          } finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: Windows-startup-diagnostics
+          path: |
+            ${{ runner.temp }}/dadodatabase-msi.log
+            ${{ env.LOCALAPPDATA }}/DadoDatabase/startup.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: DadoDatabase-${{ matrix.target }}
           path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.deb

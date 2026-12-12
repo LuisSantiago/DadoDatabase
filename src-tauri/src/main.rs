@@ -1,18 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod db;
 mod tunnel;
+mod sessions;
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, sqlite::{SqliteConnectOptions, SqliteConnection}};
 use tauri::Manager;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     pub id: String, pub name: String, pub engine: String,
     pub host: String, pub port: u16, pub database: String, pub user: String,
     pub tls: bool, pub read_only: bool, pub ssh: Option<Ssh>,
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Ssh {
     pub host: String, pub port: u16, pub user: String,
@@ -77,14 +78,57 @@ async fn fill(id:String, mut s:Secrets, use_saved:bool) -> Result<Secrets,String
     }).await.map_err(err)?
 }
 #[tauri::command]
-async fn run_query(profile:Profile, secrets:Secrets, use_saved:bool, sql:String, confirmed:bool, catalog:Option<bool>) -> Result<ResultSet,String> {
-    if sql.trim().is_empty() {return Err("Escribe una consulta".into());}
-    if (!profile.read_only || profile.engine == "mssql") && !confirmed {return Err("Confirma la ejecución".into());}
-    let s=fill(profile.id.clone(),secrets,use_saved).await?;
+async fn run_query(state:tauri::State<'_,sessions::Sessions>,profile:Profile,secrets:Secrets,use_saved:bool,sql:String,confirmed:bool,catalog:Option<bool>,query_timeout:Option<u64>,connect_timeout:Option<u64>,row_limit:Option<usize>,auto_reconnect:Option<bool>,test_only:Option<bool>)->Result<ResultSet,String>{
+    if sql.trim().is_empty(){return Err("Enter a query".into());}
+    if (!profile.read_only||profile.engine=="mssql")&&!confirmed{return Err("Confirm execution".into());}
     let start=std::time::Instant::now();
-    let mut result=tokio::time::timeout(std::time::Duration::from_secs(60),db::run_limit(profile,s,sql,if catalog.unwrap_or(false){20_000}else{1_000})).await.map_err(|_|"Tiempo límite de 60 s; comprueba el estado en el servidor antes de reintentar".to_string())??;
-    result.elapsed_ms=start.elapsed().as_millis(); Ok(result)
+    let max=if catalog.unwrap_or(false){20_000}else{row_limit.unwrap_or(1000).clamp(100,20_000)};
+    let connect=connect_timeout.unwrap_or(20).clamp(1,120);
+    let query=query_timeout.unwrap_or(60).clamp(1,3600);
+    let mut result=if test_only.unwrap_or(false){
+        let s=fill(profile.id.clone(),secrets,use_saved).await?;
+        let mut session=tokio::time::timeout(std::time::Duration::from_secs(connect),db::Session::connect(&profile,&s)).await.map_err(|_|"Connection timed out".to_string())??;
+        tokio::time::timeout(std::time::Duration::from_secs(query),session.query(&sql,max)).await.map_err(|_|"Query timed out; check server state before retrying".to_string())??
+    }else{
+        state.query(profile,secrets,use_saved,&sql,max,connect,query,auto_reconnect.unwrap_or(true)).await?
+    };
+    result.elapsed_ms=start.elapsed().as_millis();Ok(result)
 }
-fn main() {
-    tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init()).plugin(tauri_plugin_opener::init()).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query]).run(tauri::generate_context!()).expect("Dabase failed");
+#[tauri::command]
+async fn reconnect(state:tauri::State<'_,sessions::Sessions>,profile:Profile,secrets:Secrets,use_saved:bool,connect_timeout:u64)->Result<(),String>{
+    state.reconnect(profile,secrets,use_saved,connect_timeout.clamp(1,120)).await
+}
+#[tauri::command]
+async fn disconnect(state:tauri::State<'_,sessions::Sessions>,id:String)->Result<(),String>{state.disconnect(&id).await;Ok(())}
+#[tauri::command]
+async fn connection_status(state:tauri::State<'_,sessions::Sessions>)->Result<std::collections::HashMap<String,String>,String>{Ok(state.status().await)}
+#[tauri::command]
+async fn set_idle_timeout(state:tauri::State<'_,sessions::Sessions>,seconds:u64)->Result<(),String>{state.set_idle(seconds);Ok(())}
+fn startup_path()->std::path::PathBuf{
+    let base=std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    base.join("DadoDatabase").join("startup.log")
+}
+fn startup_log(message:&str){
+    use std::io::Write;
+    let path=startup_path();if let Some(dir)=path.parent(){let _=std::fs::create_dir_all(dir);}
+    if let Ok(mut file)=std::fs::OpenOptions::new().create(true).append(true).open(path){let _=writeln!(file,"{} {}",chrono::Utc::now().to_rfc3339(),message);}
+}
+#[tauri::command]
+fn frontend_ready(){startup_log("Frontend ready");}
+fn main(){
+    let _=std::fs::remove_file(startup_path());
+    startup_log("Starting DadoDatabase");
+    std::panic::set_hook(Box::new(|info|{if let Some(loc)=info.location(){startup_log(&format!("Panic at {}:{}",loc.file(),loc.line()));}else{startup_log("Panic");}}));
+    let builder=tauri::Builder::default().manage(sessions::Sessions::new()).plugin(tauri_plugin_process::init()).plugin(tauri_plugin_opener::init());
+    // Unsigned development/CI builds must not initialize an unconfigured updater plugin.
+    let builder=if option_env!("VITE_UPDATE_CHANNEL")==Some("true"){builder.plugin(tauri_plugin_updater::Builder::new().build())}else{builder};
+    let result=builder.setup(|app|{
+        let handle=app.handle().clone();
+        tauri::async_runtime::spawn(async move{
+            let mut interval=tokio::time::interval(std::time::Duration::from_secs(1));
+            loop{interval.tick().await;handle.state::<sessions::Sessions>().reap().await;}
+        });
+        startup_log("Desktop setup completed");Ok(())
+    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
+    if let Err(e)=result{startup_log(&format!("Startup failed: {e}"));eprintln!("DadoDatabase startup failed: {e}");}
 }

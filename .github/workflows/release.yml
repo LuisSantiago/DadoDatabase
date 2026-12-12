@@ -12,7 +12,7 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            bundles: nsis,msi
+            bundles: msi
           - os: macos-15
             target: aarch64-apple-darwin
             bundles: app,dmg
@@ -62,13 +62,12 @@ jobs:
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
-          updaterJsonPreferNsis: true
+          updaterJsonPreferNsis: false
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       - uses: actions/upload-artifact@v4
         with:
           name: DadoDatabase-${{ matrix.target }}
           path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
