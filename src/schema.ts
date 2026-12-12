@@ -98,3 +98,24 @@ export function decodeCatalog(cols:Cell[][],rels:Cell[][],truncated:boolean):Cat
  const groups=new Map<string,ForeignKey>();for(const r of rels){if(!r[1]||!r[4]||!r[5]||!r[6])continue;const from={schema:r[0]??'',name:r[1]},to={schema:r[3]??'',name:r[4]},id=JSON.stringify([from,r[2],to]);let f=groups.get(id);if(!f){f={id,from,to,parts:[]};groups.set(id,f);}f.parts.push({from:r[5],to:r[6]});}
  return {columns,relations:[...groups.values()],truncated};
 }
+
+export function indexQuery(t:TableRef,e:Engine){
+ const name=literal(t.name,e),schema=literal(t.schema,e);
+ if(e==='sqlite')return "SELECT i.name AS index_name,CASE WHEN i.[unique]=1 THEN 'YES' ELSE 'NO' END AS is_unique,i.origin,i.partial,x.seqno,x.name AS column_name FROM pragma_index_list("+name+") i LEFT JOIN pragma_index_info(i.name) x ORDER BY i.name,x.seqno";
+ if(e==='postgres')return "SELECT indexname AS index_name,indexdef AS definition FROM pg_indexes WHERE schemaname="+schema+" AND tablename="+name+" ORDER BY indexname";
+ if(e==='mssql')return "SELECT i.name AS index_name,i.type_desc,CASE WHEN i.is_unique=1 THEN 'YES' ELSE 'NO' END AS is_unique,ic.key_ordinal,c.name AS column_name FROM sys.indexes i JOIN sys.objects t ON t.object_id=i.object_id JOIN sys.schemas s ON s.schema_id=t.schema_id LEFT JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id LEFT JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id WHERE s.name="+schema+" AND t.name="+name+" AND i.index_id>0 ORDER BY i.name,ic.key_ordinal";
+ return "SELECT INDEX_NAME,CASE WHEN NON_UNIQUE=0 THEN 'YES' ELSE 'NO' END AS is_unique,INDEX_TYPE,SEQ_IN_INDEX,COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA="+schema+" AND TABLE_NAME="+name+" ORDER BY INDEX_NAME,SEQ_IN_INDEX";
+}
+export function ddlQuery(t:TableRef,e:Engine):string|null{
+ if(e==='sqlite')return "SELECT sql FROM sqlite_master WHERE name="+literal(t.name,e)+" AND type IN ('table','view')";
+ if(e==='mysql'||e==='mariadb')return 'SHOW CREATE TABLE '+qualified(t,e);
+ return null;
+}
+export function dataPredicate(column:string,operator:'eq'|'contains'|'null'|'notnull',value:string,e:Engine){
+ const q=quote(column,e);
+ if(operator==='null')return q+' IS NULL';
+ if(operator==='notnull')return q+' IS NOT NULL';
+ if(operator==='eq')return q+' = '+literal(value,e);
+ const cast=e==='mysql'||e==='mariadb'?'CHAR':e==='mssql'?'NVARCHAR(MAX)':'TEXT';
+ return 'CAST('+q+' AS '+cast+') LIKE '+literal('%'+value+'%',e);
+}
