@@ -22,12 +22,12 @@ A lightweight, cross-platform SQL client built with Rust and Tauri.</p>
 ## Download
 
 <p>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Windows-EXE%20%2F%20MSI-E84823?style=for-the-badge"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Windows-MSI-E84823?style=for-the-badge"></a>
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for macOS" src="https://img.shields.io/badge/macOS-DMG-4E4E4D?style=for-the-badge&logo=apple&logoColor=white"></a>
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Linux" src="https://img.shields.io/badge/Linux-AppImage%20%2F%20DEB-E84823?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
-Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64, macOS Apple Silicon and Intel, and Linux x64 are build targets. **Until the first release is published**, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Buttons deliberately point to the release list rather than guessing asset filenames.
+Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI only), macOS Apple Silicon and Intel, and Linux x64 are build targets. **Until the first release is published**, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Buttons deliberately point to the release list rather than guessing asset filenames.
 
 ## A database client that stays out of your way
 
@@ -100,7 +100,14 @@ The project is publicly hosted. No explicit software license has been verified; 
 
 ## Changelog
 
-### 0.4.0 — Unreleased
+### 0.5.0 — Unreleased
+
+- Windows MSI-only distribution with offline WebView2 installer and installed-app startup smoke test.
+- Persistent database sessions, configurable idle disconnect, status and manual reconnect.
+- Settings for language, theme, startup updates, connection and query timeouts, SQL editor and history.
+- Startup diagnostics in `%LOCALAPPDATA%\DadoDatabase\startup.log`.
+
+### 0.4.0
 
 - English-first README and interface; ten additional UI locales with English fallback.
 - New database-cylinder logo with red glasses, consistent with Dado Estudio branding.

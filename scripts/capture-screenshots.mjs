@@ -16,8 +16,9 @@ try{
   let cb=0;
   window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback:()=>++cb,unregisterCallback:()=>{},invoke:async(cmd,args={})=>{
    if(cmd==='load_workspace')return JSON.stringify({profiles:[profile],favorites:[{id:'fav',profileId:'demo',name:'Recent orders',sql:"SELECT * FROM orders WHERE status = 'paid';"}],history:[],theme:'dark',language:'en',checkUpdates:false});
-   if(cmd==='save_workspace')return null;
-   if(cmd==='plugin:app|version')return '0.4.0';
+   if(cmd==='save_workspace'||cmd==='frontend_ready'||cmd==='set_idle_timeout')return null;
+   if(cmd==='connection_status')return {demo:'connected'};
+   if(cmd==='plugin:app|version')return '0.5.0';
    if(cmd==='run_query'){
     const sql=args.sql.toLowerCase();
     if(sql.includes('information_schema.tables'))return result(['table_schema','table_name'],Object.keys(fields).map(n=>['public',n]));

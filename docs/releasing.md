@@ -13,3 +13,5 @@ The source and distribution repository is now public: `LuisSantiago/DadoDatabase
 Normal CI builds do not enable the signed updater channel. Install the first signed release manually. AppImage supports in-app updates; Linux DEB packages should be updated manually or through a package repository. Tauri update signing is not Windows/macOS code signing or notarization. The application asks before installing an update and restores SQL editor tabs after restart, not table results.
 
 See [Tauri's official guide](https://v2.tauri.app/distribute/pipelines/github/) and [updater documentation](https://v2.tauri.app/plugin/updater/).
+
+Windows builds now produce MSI only, including the offline WebView2 installer. The normal CI pipeline installs the MSI and checks that the desktop frontend reports startup. On Windows, diagnostic logs are at `%LOCALAPPDATA%\DadoDatabase\startup.log`. They contain startup stages, not SQL or credentials.

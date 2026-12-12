@@ -77,7 +77,7 @@ impl Session {
     }
     pub async fn query(&mut self,sql:&str,max:usize)->Result<ResultSet,String>{
         match &mut self.driver{
-            Driver::Sqlite(c)=>collect!((&mut *c),sql,max; i64,f64,String,bool,chrono::NaiveDate,chrono::NaiveDateTime);,
+            Driver::Sqlite(c)=>collect!((&mut *c),sql,max; i64,f64,String,bool,chrono::NaiveDate,chrono::NaiveDateTime),
             Driver::Postgres(c)=>{
                 if self.read_only{sqlx::query("BEGIN READ ONLY").execute(&mut *c).await.map_err(err)?;}
                 let result:Result<ResultSet,String>=async {collect!((&mut *c),sql,max; bool,i16,i32,i64,f32,f64,bigdecimal::BigDecimal,String,uuid::Uuid,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)}.await;
