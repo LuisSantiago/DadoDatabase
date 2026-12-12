@@ -82,7 +82,7 @@ impl Sessions {
             else{return Err("Unknown transaction action.".into())}
             if r.live.get(&id).map(|l|l.profile!=profile).unwrap_or(false){return Err("Reconnect with the saved profile before managing transactions.".into())}
             if tx.active()&&!r.live.contains_key(&id){r.tx.entry(id.clone()).or_default().lost();return Err("Transaction session lost.".into())}
-            let l=r.live.remove(&id);r.states.insert(id.clone(),"busy".into());l
+            let l=r.live.remove(&id);r.states.insert(id.clone(),"busy".into());if action=="begin"{drop(l);None}else{l}
         };
         let mut live=match previous{
             Some(l)=>l,
@@ -91,6 +91,9 @@ impl Sessions {
                 Err(e)=>{self.inner.lock().await.states.insert(id,"lost".into());return Err(e)}
             }
         };
+        // A managed BEGIN always starts on a fresh native session. An unmanaged
+        // session may have altered autocommit or transaction settings; never
+        // implicitly commit that session with START TRANSACTION.
         let sql=match (action,live.profile.engine.as_str()){
             ("begin","mysql"|"mariadb")=>"START TRANSACTION",
             ("begin","mssql")=>"BEGIN TRANSACTION",
@@ -100,7 +103,17 @@ impl Sessions {
             ("rollback","mssql")=>"ROLLBACK TRANSACTION",
             _=>"ROLLBACK"
         };
-        let result=tokio::time::timeout(Duration::from_secs(query),live.session.query(sql,100)).await;
+        let result=tokio::time::timeout(Duration::from_secs(query),async{
+            let value=live.session.query(sql,100).await?;
+            if live.profile.engine=="mssql"{
+                let state=live.session.query("SELECT @@TRANCOUNT AS tx_count, XACT_STATE() AS tx_state",10).await?;
+                let expected=if action=="begin"{"1"}else{"0"};
+                if state.rows.first().and_then(|row|row.first()).and_then(|x|x.as_deref())!=Some(expected) || state.rows.first().and_then(|row|row.get(1)).and_then(|x|x.as_deref())!=Some(expected){
+                    return Err("SQL Server transaction state does not match the requested action.".into())
+                }
+            }
+            Ok::<ResultSet,String>(value)
+        }).await;
         let mut r=self.inner.lock().await;
         match result{
             Ok(Ok(_))=>{

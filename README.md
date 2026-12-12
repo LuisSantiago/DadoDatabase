@@ -48,6 +48,7 @@ The following are screenshots of the actual React interface in a browser using f
 <p align="center"><img src="docs/screenshots/workspace.png" width="900" alt="SQL workspace and table grid screenshot"></p>
 <p align="center"><img src="docs/screenshots/connection.png" width="440" alt="Connection dialog screenshot"> <img src="docs/screenshots/relationships.png" width="440" alt="Entity relationship diagram screenshot"></p>
 <p align="center"><img src="docs/screenshots/schema-designer.png" width="900" alt="Schema designer screenshot"></p>
+<p align="center"><img src="docs/screenshots/transactions.png" width="720" alt="Transactions workspace screenshot"></p>
 <!-- screenshots:end -->
 
 ## Features

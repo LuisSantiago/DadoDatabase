@@ -45,8 +45,13 @@ pub fn classify(sql:&str,engine:&str)->Kind{
   }
   i+=1;
  }
+ // T-SQL accepts adjacent statements without semicolon separators.
+ if engine=="mssql" {
+  use sqlparser::{dialect::MsSqlDialect,parser::Parser};
+  if !matches!(Parser::parse_sql(&MsSqlDialect{},sql),Ok(stmts) if stmts.len()==1){return Kind::Other}
+ }
  let first=words.first().map(String::as_str).unwrap_or("");
- if words.iter().any(|w|matches!(w.as_str(),"COMMIT"|"ROLLBACK"|"SAVEPOINT"|"BEGIN"|"EXEC"|"EXECUTE"|"CALL"|"OUTFILE"|"DUMPFILE"|"OPENROWSET"|"OPENQUERY")){return Kind::Other}
+ if words.iter().any(|w|matches!(w.as_str(),"COMMIT"|"ROLLBACK"|"SAVEPOINT"|"BEGIN"|"EXEC"|"EXECUTE"|"CALL"|"OUTFILE"|"DUMPFILE"|"OPENROWSET"|"OPENQUERY"|"ALTER"|"DROP"|"TRUNCATE"|"GRANT"|"REVOKE"|"USE"|"ATTACH"|"DETACH"|"VACUUM"|"WAITFOR")){return Kind::Other}
  match first{
   "SELECT" if !words.iter().any(|w|w=="INTO"||w=="UPDATE"||w=="LOCK")=>Kind::Read,
   "SHOW" if matches!(engine,"mysql"|"mariadb")&&words.get(1).map(String::as_str)==Some("CREATE")&&words.get(2).map(String::as_str)==Some("TABLE")=>Kind::Read,
@@ -67,5 +72,8 @@ pub fn raw_control(sql:&str)->bool{
   for sql in ["SELECT 1; COMMIT","SELECT 1 INTO new_table","SELECT * FROM t FOR UPDATE","DELETE FROM t; DROP TABLE t","/* comment */ UPDATE t SET x=1","START TRANSACTION","CREATE TABLE t(x int)","SELECT 1 /*!50000 INTO OUTFILE 'x' */","WITH x AS (SELECT 1) SELECT * FROM x"]{assert_eq!(classify(sql,"mysql"),Kind::Other,"{sql}")}
   assert_eq!(classify("SELECT [weird]]name] FROM [table]","mssql"),Kind::Read);
   assert!(raw_control(" COMMIT;"));
+  assert_eq!(classify("SELECT 1 DROP TABLE sample","mssql"),Kind::Other);
+  assert_eq!(classify("SELECT 1 DELETE FROM sample","mssql"),Kind::Other);
+  assert_eq!(classify("UPDATE sample SET id=2 UPDATE sample SET id=3","mssql"),Kind::Other);
  }
 }

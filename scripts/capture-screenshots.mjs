@@ -19,6 +19,7 @@ try{
    if(cmd==='load_workspace')return JSON.stringify({profiles:[profile],favorites:[{id:'fav',profileId:'demo',name:'Recent orders',sql:"SELECT * FROM orders WHERE status = 'paid';"}],history:[],theme:'dark',language:'en',checkUpdates:false});
    if(cmd==='save_workspace'||cmd==='frontend_ready'||cmd==='set_idle_timeout')return null;
    if(cmd==='connection_status')return {demo:connectionState};
+   if(cmd==='transaction_status')return {demo:{state:'none',startedAt:null,count:0,pending:[],events:[]}};
    if(cmd==='reconnect'){window.__demoReconnectCalls++;connectionState='connected';return null;}
    if(cmd==='disconnect'){connectionState='disconnected';return null;}
    if(cmd==='plugin:app|version')return '0.5.0';
@@ -74,5 +75,9 @@ try{
  await designer.getByLabel('status',{exact:true}).check();
  await designer.getByRole('button',{name:'Add to plan',exact:true}).click();
  await page.screenshot({path:dir+'/schema-designer.png'});
+ await designer.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Transactions',exact:true}).click();
+ await page.getByRole('dialog',{name:'Transactions'}).waitFor();
+ await page.screenshot({path:dir+'/transactions.png'});
  if(pageErrors.length)throw Error('Browser errors: '+pageErrors.map(e=>e.message).join('; '));
 }finally{await browser.close()}
