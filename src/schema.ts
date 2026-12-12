@@ -1,0 +1,100 @@
+export type Engine='mysql'|'mariadb'|'postgres'|'sqlite'|'mssql';
+export type TableRef={schema:string;name:string};
+export type Cell=string|null;
+export type ColumnInfo={table:TableRef;name:string;type:string;nullable:boolean;defaultValue:Cell;pk:number};
+export type ForeignKey={id:string;from:TableRef;to:TableRef;parts:{from:string;to:string}[]};
+export type Catalog={columns:ColumnInfo[];relations:ForeignKey[];truncated:boolean};
+export const ports:Record<Engine,number>={postgres:5432,mysql:3306,mariadb:3306,sqlite:0,mssql:1433};
+export const same=(a:TableRef,b:TableRef)=>a.schema===b.schema&&a.name===b.name;
+export const tableKey=(t:TableRef)=>JSON.stringify([t.schema,t.name]);
+export const label=(t:TableRef)=>[t.schema,t.name].filter(Boolean).join('.');
+export const quote=(v:string,e:Engine)=>e==='mysql'||e==='mariadb'?'\x60'+v.replaceAll('\x60','\x60\x60')+'\x60':e==='mssql'?'['+v.replaceAll(']',']]')+']':'"'+v.replaceAll('"','""')+'"';
+export const qualified=(t:TableRef,e:Engine)=>[t.schema,t.name].filter(Boolean).map(x=>quote(x,e)).join('.');
+export const refFrom=(r:string[]):TableRef=>r.length===1?{schema:'',name:r[0]}:{schema:r[0],name:r[1]};
+export function parseConnection(raw:string){
+ const input=raw.trim();
+ if(/^sqlite:/i.test(input)){
+  let path=decodeURIComponent(input.slice(7).replace(/^\/\/\//,'/'));
+  if(/^\/[A-Za-z]:[\\/]/.test(path))path=path.slice(1);
+  if(!path||path===':memory:'||path.includes('\0')||!(/^(\/|[A-Za-z]:[\\/])/.test(path)))throw Error('Indica una ruta SQLite absoluta, por ejemplo sqlite:///ruta/base.db');
+  return {engine:'sqlite' as Engine,host:'',port:0,database:path,user:'',password:'',tls:false,warning:''};
+ }
+ const u=new URL(input);
+ const aliases:Record<string,Engine>={postgres:'postgres',postgresql:'postgres',mysql:'mysql',mariadb:'mariadb',mssql:'mssql',sqlserver:'mssql'};
+ const engine=aliases[u.protocol.slice(0,-1).toLowerCase()];
+ if(!engine)throw Error('Protocolo no compatible: usa postgresql, mysql, mariadb, sqlserver o sqlite.');
+ const database=decodeURIComponent(u.pathname.replace(/^\//,''))||u.searchParams.get('database')||'';
+ if(!u.hostname||!database)throw Error('La URL debe incluir servidor y base de datos.');
+ const port=u.port?Number(u.port):ports[engine];if(port<1||port>65535)throw Error('Puerto no válido');
+ const mode=(u.searchParams.get('sslmode')||u.searchParams.get('ssl-mode')||u.searchParams.get('ssl')||u.searchParams.get('encrypt')||'').toLowerCase();
+ const tls=!['disable','disabled','false','0'].includes(mode);
+ const ignored=[...u.searchParams.keys()].filter(k=>!['database','sslmode','ssl-mode','ssl','encrypt'].includes(k));
+ return {engine,host:u.hostname.replace(/^\[|\]$/g,''),port,database,user:decodeURIComponent(u.username),password:decodeURIComponent(u.password),tls,warning:ignored.length?'Opciones no importadas: '+ignored.join(', ')+'. Revisa TLS y SSH.':mode&&tls&&!['verify-full','verify_identity','verify-identity'].includes(mode)?'TLS se importó con verificación estricta del certificado.':''};
+}
+const hex=(s:string)=>Array.from(new TextEncoder().encode(s),x=>x.toString(16).padStart(2,'0')).join('');
+export function literal(v:Cell,e:Engine):string{
+ if(v===null)return 'NULL';
+ if(v.includes('\0'))throw Error('El texto contiene un carácter NUL no admitido.');
+ if(e==='mysql'||e==='mariadb')return "CONVERT(X'"+hex(v)+"' USING utf8mb4)";
+ if(e==='postgres')return "E'"+v.replaceAll('\\','\\\\').replaceAll("'","''")+"'";
+ return (e==='mssql'?'N':'')+"'"+v.replaceAll("'","''")+"'";
+}
+export const columnsFor=(c:Catalog,t:TableRef)=>c.columns.filter(x=>same(x.table,t));
+function keyValue(v:Cell,type:string,e:Engine){
+ if(v===null||v.startsWith('[tipo no representado:')||/^0x[0-9a-f]+…?$/i.test(v))throw Error('Clave nula, binaria o no representable: operación bloqueada.');
+ const kind=type.trim().toLowerCase();
+ if(/^(tinyint|smallint|mediumint|int|integer|bigint|int2|int4|int8|serial|bigserial|smallserial)(\b|$)/.test(kind)){
+  if(!/^-?\d+$/.test(v))throw Error('Clave entera no representable');
+  return v;
+ }
+ if(/^(uuid|uniqueidentifier|char|nchar|varchar|nvarchar|character|text|citext|string|clob)(\b|$)/.test(kind))return literal(v,e);
+ throw Error('Tipo de clave no admitido para edición segura: '+type);
+}
+export function predicate(cols:ColumnInfo[],names:string[],row:Cell[],e:Engine){
+ const keys=cols.filter(c=>c.pk>0).sort((a,b)=>a.pk-b.pk);
+ if(!keys.length)throw Error('Esta tabla no tiene clave primaria. Edición bloqueada.');
+ return keys.map(k=>{const i=names.indexOf(k.name);if(i<0)throw Error('Falta una columna de la clave primaria');return quote(k.name,e)+' = '+keyValue(row[i],k.type,e)}).join(' AND ');
+}
+export type EditValue={kind:'null'|'now'|'date'|'default'|'text';text?:string};
+export function expression(v:EditValue,e:Engine){
+ switch(v.kind){case 'null':return 'NULL';case 'now':return 'CURRENT_TIMESTAMP';case 'date':return e==='mssql'?'CAST(CURRENT_TIMESTAMP AS date)':'CURRENT_DATE';case 'default':if(e==='sqlite')throw Error('SQLite no admite SET columna = DEFAULT');return 'DEFAULT';case 'text':return literal(v.text??'',e);}
+}
+export function updateSql(t:TableRef,cols:ColumnInfo[],names:string[],row:Cell[],column:string,value:EditValue,e:Engine){
+ const c=cols.find(x=>x.name===column);if(!c)throw Error('Columna no encontrada en el esquema.');
+ if(c.pk>0)throw Error('No se editan claves primarias desde la cuadrícula.');
+ if(value.kind==='null'&&!c.nullable)throw Error('La columna no admite NULL.');
+ return 'UPDATE '+qualified(t,e)+' SET '+quote(column,e)+' = '+expression(value,e)+' WHERE '+predicate(cols,names,row,e)+';';
+}
+export const deleteSql=(t:TableRef,cols:ColumnInfo[],names:string[],row:Cell[],e:Engine)=>'DELETE FROM '+qualified(t,e)+' WHERE '+predicate(cols,names,row,e)+';';
+export function selectSql(t:TableRef,e:Engine,where='',order='',offset=0,limit=100){
+ const base=' FROM '+qualified(t,e)+(where?' WHERE '+where:'');
+ if(e==='mssql')return 'SELECT *'+base+' ORDER BY '+(order||'(SELECT NULL)')+' OFFSET '+offset+' ROWS FETCH NEXT '+limit+' ROWS ONLY;';
+ return 'SELECT *'+base+(order?' ORDER BY '+order:'')+' LIMIT '+limit+' OFFSET '+offset+';';
+}
+export function relationWhere(f:ForeignKey,reverse:boolean,c:Catalog,names:string[],row:Cell[],e:Engine){
+ const source=reverse?f.to:f.from;
+ return f.parts.map(p=>{const a=reverse?p.to:p.from,b=reverse?p.from:p.to;const i=names.indexOf(a);if(i<0||row[i]===null)throw Error('La relación no tiene un valor en esta fila.');const col=columnsFor(c,source).find(x=>x.name===a);if(!col)throw Error('Falta metadata de la relación.');return quote(b,e)+' = '+keyValue(row[i],col.type,e)}).join(' AND ');
+}
+export function catalogQueries(e:Engine):[string,string]{
+ if(e==='sqlite')return [
+  "SELECT '', m.name, p.name, p.type, CASE WHEN p.[notnull]=1 OR p.pk>0 THEN 'NO' ELSE 'YES' END, p.dflt_value, p.pk FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type IN ('table','view') AND m.name NOT LIKE 'sqlite_%' ORDER BY m.name,p.cid",
+  "SELECT '',m.name,CAST(f.id AS TEXT),'',f.[table],f.[from],COALESCE(f.[to],(SELECT p.name FROM pragma_table_info(f.[table]) p WHERE p.pk=f.seq+1)),f.seq FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f WHERE m.type='table' ORDER BY m.name,f.id,f.seq"
+ ];
+ if(e==='postgres')return [
+  "SELECT n.nspname,c.relname,a.attname,pg_catalog.format_type(a.atttypid,a.atttypmod),CASE WHEN a.attnotnull THEN 'NO' ELSE 'YES' END,pg_get_expr(d.adbin,d.adrelid),COALESCE(array_position(k.conkey,a.attnum),0) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum LEFT JOIN pg_constraint k ON k.conrelid=c.oid AND k.contype='p' WHERE c.relkind IN ('r','p','v','m','f') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND has_table_privilege(c.oid,'SELECT') ORDER BY n.nspname,c.relname,a.attnum",
+  "SELECT n.nspname,c.relname,k.conname,rn.nspname,rc.relname,a.attname,ra.attname,x.ord::int FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_class rc ON rc.oid=k.confrelid JOIN pg_namespace rn ON rn.oid=rc.relnamespace CROSS JOIN LATERAL unnest(k.conkey,k.confkey) WITH ORDINALITY AS x(src,dst,ord) JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum=x.src JOIN pg_attribute ra ON ra.attrelid=rc.oid AND ra.attnum=x.dst WHERE k.contype='f' AND has_table_privilege(c.oid,'SELECT') ORDER BY n.nspname,c.relname,k.conname,x.ord"
+ ];
+ if(e==='mssql')return [
+  "SELECT s.name,t.name,c.name,ty.name,CASE WHEN c.is_nullable=1 THEN 'YES' ELSE 'NO' END,dc.definition,COALESCE(ic.key_ordinal,0) FROM sys.objects t JOIN sys.schemas s ON s.schema_id=t.schema_id JOIN sys.columns c ON c.object_id=t.object_id JOIN sys.types ty ON ty.user_type_id=c.user_type_id LEFT JOIN sys.default_constraints dc ON dc.object_id=c.default_object_id LEFT JOIN sys.indexes i ON i.object_id=t.object_id AND i.is_primary_key=1 LEFT JOIN sys.index_columns ic ON ic.object_id=t.object_id AND ic.index_id=i.index_id AND ic.column_id=c.column_id WHERE t.type IN ('U','V') ORDER BY s.name,t.name,c.column_id",
+  "SELECT s.name,t.name,k.name,rs.name,rt.name,c.name,rc.name,f.constraint_column_id FROM sys.foreign_keys k JOIN sys.foreign_key_columns f ON f.constraint_object_id=k.object_id JOIN sys.tables t ON t.object_id=f.parent_object_id JOIN sys.schemas s ON s.schema_id=t.schema_id JOIN sys.tables rt ON rt.object_id=f.referenced_object_id JOIN sys.schemas rs ON rs.schema_id=rt.schema_id JOIN sys.columns c ON c.object_id=t.object_id AND c.column_id=f.parent_column_id JOIN sys.columns rc ON rc.object_id=rt.object_id AND rc.column_id=f.referenced_column_id ORDER BY s.name,t.name,k.name,f.constraint_column_id"
+ ];
+ return [
+  "SELECT c.TABLE_SCHEMA,c.TABLE_NAME,c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE,c.COLUMN_DEFAULT,COALESCE(k.ORDINAL_POSITION,0) FROM information_schema.COLUMNS c LEFT JOIN information_schema.KEY_COLUMN_USAGE k ON k.TABLE_SCHEMA=c.TABLE_SCHEMA AND k.TABLE_NAME=c.TABLE_NAME AND k.COLUMN_NAME=c.COLUMN_NAME AND k.CONSTRAINT_NAME='PRIMARY' WHERE c.TABLE_SCHEMA=DATABASE() ORDER BY c.TABLE_NAME,c.ORDINAL_POSITION",
+  "SELECT TABLE_SCHEMA,TABLE_NAME,CONSTRAINT_NAME,REFERENCED_TABLE_SCHEMA,REFERENCED_TABLE_NAME,COLUMN_NAME,REFERENCED_COLUMN_NAME,ORDINAL_POSITION FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_NAME,CONSTRAINT_NAME,ORDINAL_POSITION"
+ ];
+}
+export function decodeCatalog(cols:Cell[][],rels:Cell[][],truncated:boolean):Catalog{
+ const columns=cols.filter(r=>r[1]&&r[2]).map(r=>({table:{schema:r[0]??'',name:r[1]!},name:r[2]!,type:r[3]??'',nullable:r[4]==='YES',defaultValue:r[5],pk:Number(r[6]??0)}));
+ const groups=new Map<string,ForeignKey>();for(const r of rels){if(!r[1]||!r[4]||!r[5]||!r[6])continue;const from={schema:r[0]??'',name:r[1]},to={schema:r[3]??'',name:r[4]},id=JSON.stringify([from,r[2],to]);let f=groups.get(id);if(!f){f={id,from,to,parts:[]};groups.set(id,f);}f.parts.push({from:r[5],to:r[6]});}
+ return {columns,relations:[...groups.values()],truncated};
+}
