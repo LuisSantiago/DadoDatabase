@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app-icon.svg" width="120" alt="DadoDatabase logo: a database wearing red glasses">
+  <img src="app-icon.svg" width="120" alt="DadoDatabase logo: a database inside a three-dimensional die">
 </p>
 
 <h1 align="center">DadoDatabase</h1>
@@ -84,6 +84,8 @@ The following are screenshots of the actual React interface in a browser using f
 2. Review TLS and SSH settings, then test and save. SQLite uses an existing local file.
 3. Open a table or run a query. Use right-click to edit values, filter results or navigate relationships.
 
+Use **Transactions** to start a managed transaction, inspect pending statements, commit or roll back. Mark critical connections **Production database** to require explicit transactions and block advanced SQL/DDL. See [transaction safety and limitations](docs/transactions.md).
+
 Open **Schema designer** from a connection, table structure or ER diagram. Enable **Allow schema designer changes** on a writable connection to apply reviewed DDL; otherwise the designer only generates SQL. See [supported schema operations and limitations](docs/schema-designer.md).
 
 Use a restricted database account for read-only access. Review SQL writes before confirming them. Never include connection URLs, passwords or confidential query results in public reports.
@@ -113,6 +115,13 @@ The source code is available under the [MIT license](LICENSE). Third-party depen
 Windows previews are currently unsigned. We are preparing an application to SignPath Foundation; no signing service or trusted publisher is claimed until acceptance and verification. See [code signing policy](docs/code-signing.md), [privacy policy](docs/privacy.md), and [license](LICENSE). Keep Windows security protections enabled.
 
 ## Changelog
+
+### 0.7.0 — Transaction workspace
+
+- Production connection mode requires explicit managed transactions for protected writes; advanced SQL and DDL are blocked in protected mode.
+- Native BEGIN, COMMIT and ROLLBACK, pending write count, in-memory session history and uncertain-outcome handling.
+- Managed transactions are excluded from idle disconnect; reconnect and profile edits require resolving the transaction.
+- New coral and graphite die/database brand, polished workspace and isolated settings scrolling with reduced-motion support.
 
 ### 0.6.0 — Schema designer
 

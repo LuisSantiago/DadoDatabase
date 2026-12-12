@@ -2,6 +2,7 @@
 mod db;
 mod tunnel;
 mod sessions;
+mod transactions;
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, sqlite::{SqliteConnectOptions, SqliteConnection}};
 use tauri::Manager;
@@ -13,6 +14,7 @@ pub struct Profile {
     pub host: String, pub port: u16, pub database: String, pub user: String,
     pub tls: bool, pub read_only: bool, pub ssh: Option<Ssh>,
     #[serde(default)] pub allow_schema_changes: bool,
+    #[serde(default)] pub production: bool,
 }
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -80,9 +82,10 @@ async fn fill(id:String, mut s:Secrets, use_saved:bool) -> Result<Secrets,String
 }
 #[tauri::command]
 async fn run_query(state:tauri::State<'_,sessions::Sessions>,profile:Profile,secrets:Secrets,use_saved:bool,sql:String,confirmed:bool,catalog:Option<bool>,query_timeout:Option<u64>,connect_timeout:Option<u64>,row_limit:Option<usize>,auto_reconnect:Option<bool>,test_only:Option<bool>,schema_change:Option<bool>)->Result<ResultSet,String>{
-    if schema_change.unwrap_or(false) && (profile.read_only || !profile.allow_schema_changes || !confirmed || test_only.unwrap_or(false)) { return Err("Schema designer changes are not allowed for this connection".into()); }
+    if schema_change.unwrap_or(false) && (profile.read_only || profile.production || !profile.allow_schema_changes || !confirmed || test_only.unwrap_or(false)) { return Err("Schema designer changes are not allowed for this connection".into()); }
     if sql.trim().is_empty(){return Err("Enter a query".into());}
     if (!profile.read_only||profile.engine=="mssql")&&!confirmed{return Err("Confirm execution".into());}
+    if test_only.unwrap_or(false) && profile.production && transactions::classify(&sql,&profile.engine)!=transactions::Kind::Read {return Err("Production connection tests accept read statements only".into());}
     let start=std::time::Instant::now();
     let max=if catalog.unwrap_or(false){20_000}else{row_limit.unwrap_or(1000).clamp(100,20_000)};
     let connect=connect_timeout.unwrap_or(20).clamp(1,120);
@@ -101,7 +104,14 @@ async fn reconnect(state:tauri::State<'_,sessions::Sessions>,profile:Profile,sec
     state.reconnect(profile,secrets,use_saved,connect_timeout.clamp(1,120)).await
 }
 #[tauri::command]
-async fn disconnect(state:tauri::State<'_,sessions::Sessions>,id:String)->Result<(),String>{state.disconnect(&id).await;Ok(())}
+async fn disconnect(state:tauri::State<'_,sessions::Sessions>,id:String)->Result<(),String>{state.disconnect(&id).await}
+#[tauri::command]
+async fn transaction_status(state:tauri::State<'_,sessions::Sessions>)->Result<std::collections::HashMap<String,transactions::Info>,String>{Ok(state.transaction_status().await)}
+#[tauri::command]
+async fn transaction_action(state:tauri::State<'_,sessions::Sessions>,profile:Profile,secrets:Secrets,use_saved:bool,action:String,confirmed:bool,connect_timeout:u64,query_timeout:u64)->Result<transactions::Info,String>{
+ if !confirmed{return Err("Confirm transaction action".into())}
+ state.transaction(profile,secrets,use_saved,&action,connect_timeout.clamp(1,120),query_timeout.clamp(1,3600)).await
+}
 #[tauri::command]
 async fn connection_status(state:tauri::State<'_,sessions::Sessions>)->Result<std::collections::HashMap<String,String>,String>{Ok(state.status().await)}
 #[tauri::command]
@@ -131,6 +141,6 @@ fn main(){
             loop{interval.tick().await;handle.state::<sessions::Sessions>().reap().await;}
         });
         startup_log("Desktop setup completed");Ok(())
-    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
+    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,transaction_status,transaction_action,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
     if let Err(e)=result{startup_log(&format!("Startup failed: {e}"));eprintln!("DadoDatabase startup failed: {e}");std::process::exit(1);}
 }

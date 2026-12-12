@@ -134,7 +134,7 @@ mod tests {
         sqlx::query("CREATE TABLE example(id INTEGER, name TEXT)").execute(&mut c).await.unwrap();
         sqlx::query("INSERT INTO example VALUES (42,'hello'),(43,NULL)").execute(&mut c).await.unwrap();
         c.close().await.unwrap();
-        let p=Profile{id:"test".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:true,ssh:None,allow_schema_changes:false};
+        let p=Profile{id:"test".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:true,ssh:None,allow_schema_changes:false,production:false};
         let r=run(p.clone(),Secrets::default(),"SELECT * FROM example ORDER BY id".into()).await.unwrap();
         assert_eq!(r.columns,vec!["id","name"]);
         assert_eq!(r.rows,vec![vec![Some("42".into()),Some("hello".into())],vec![Some("43".into()),None]]);
