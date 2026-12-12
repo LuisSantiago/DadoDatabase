@@ -2,7 +2,7 @@ use crate::{err,Profile,Secrets,ResultSet,tunnel};
 use sqlx::{Connection,Row,Column,ValueRef,Either,Executor,postgres::{PgConnectOptions,PgConnection,PgSslMode},mysql::{MySqlConnectOptions,MySqlConnection,MySqlSslMode},sqlite::{SqliteConnectOptions,SqliteConnection}};
 use futures_util::TryStreamExt;
 use tokio_util::compat::TokioAsyncWriteCompatExt;
-const MAX:usize=1000;
+
 fn bytes(b:Vec<u8>)->String { let mut s=String::from("0x");for x in b.iter().take(128){use std::fmt::Write;let _=write!(s,"{x:02x}");}if b.len()>128{s.push_str("…");}s }
 macro_rules! value {
     ($row:expr,$i:expr; $($ty:ty),*) => {{
@@ -16,7 +16,7 @@ macro_rules! value {
     }};
 }
 macro_rules! collect {
-    ($conn:expr,$sql:expr; $($ty:ty),*) => {{
+    ($conn:expr,$sql:expr,$max:expr; $($ty:ty),*) => {{
         let mut result=ResultSet::default();
         let mut stream=$conn.fetch_many(sqlx::query($sql));
         while let Some(item)=stream.try_next().await.map_err(err)?{
@@ -25,7 +25,7 @@ macro_rules! collect {
                 Either::Right(row)=>{
                     let cols:Vec<String>=row.columns().iter().map(|c|c.name().to_owned()).collect();
                     if result.columns.is_empty(){result.columns=cols.clone();}
-                    if cols!=result.columns || result.rows.len()>=MAX {result.truncated=true;continue;}
+                    if cols!=result.columns || result.rows.len()>=$max {result.truncated=true;continue;}
                     result.rows.push((0..cols.len()).map(|i|value!(row,i; $($ty),*)).collect());
                 }
             }
@@ -33,12 +33,14 @@ macro_rules! collect {
         Ok(result)
     }};
 }
-pub async fn run(p:Profile,s:Secrets,sql:String)->Result<ResultSet,String>{
+#[cfg(test)]
+pub async fn run(p:Profile,s:Secrets,sql:String)->Result<ResultSet,String>{run_limit(p,s,sql,1000).await}
+pub async fn run_limit(p:Profile,s:Secrets,sql:String,max:usize)->Result<ResultSet,String>{
     if p.engine=="sqlite" {
         if p.ssh.is_some(){return Err("SQLite remoto no admitido; selecciona un archivo local".into());}
         let options=SqliteConnectOptions::new().filename(&p.database).read_only(p.read_only).create_if_missing(false);
         let mut c=SqliteConnection::connect_with(&options).await.map_err(err)?;
-        return collect!((&mut c),&sql; i64,f64,String,bool,chrono::NaiveDate,chrono::NaiveDateTime);
+        return collect!((&mut c),&sql,max; i64,f64,String,bool,chrono::NaiveDate,chrono::NaiveDateTime);
     }
     let tunnel=match p.ssh.clone(){Some(ssh)=>Some(tunnel::open(ssh,s.ssh_password.clone(),p.host.clone(),p.port).await?),None=>None};
     let (host,port)=match &tunnel{Some(t)=>("127.0.0.1",t.port),None=>(p.host.as_str(),p.port)};
@@ -48,14 +50,14 @@ pub async fn run(p:Profile,s:Secrets,sql:String)->Result<ResultSet,String>{
                 .ssl_mode(if p.tls{PgSslMode::VerifyFull}else{PgSslMode::Disable});
             let mut c=PgConnection::connect_with(&opts).await.map_err(err)?;
             if p.read_only{sqlx::query("BEGIN READ ONLY").execute(&mut c).await.map_err(err)?;}
-            collect!((&mut c),&sql; bool,i16,i32,i64,f32,f64,bigdecimal::BigDecimal,String,uuid::Uuid,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)
+            collect!((&mut c),&sql,max; bool,i16,i32,i64,f32,f64,bigdecimal::BigDecimal,String,uuid::Uuid,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)
         },
         "mysql"|"mariadb"=>{
             let opts=MySqlConnectOptions::new().host(host).port(port).username(&p.user).password(&s.password).database(&p.database)
                 .ssl_mode(if p.tls{MySqlSslMode::VerifyIdentity}else{MySqlSslMode::Disabled});
             let mut c=MySqlConnection::connect_with(&opts).await.map_err(err)?;
             if p.read_only{sqlx::query("START TRANSACTION READ ONLY").execute(&mut c).await.map_err(err)?;}
-            collect!((&mut c),&sql; i8,i16,i32,i64,u8,u16,u32,u64,f32,f64,bigdecimal::BigDecimal,String,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)
+            collect!((&mut c),&sql,max; i8,i16,i32,i64,u8,u16,u32,u64,f32,f64,bigdecimal::BigDecimal,String,chrono::NaiveDate,chrono::NaiveTime,chrono::NaiveDateTime,chrono::DateTime<chrono::Utc>,serde_json::Value)
         },
         "mssql"=>{
             // SQL Server permissions are enforced by the database account, not by a client-side parser.
@@ -70,7 +72,7 @@ pub async fn run(p:Profile,s:Secrets,sql:String)->Result<ResultSet,String>{
                 match item{
                     tiberius::QueryItem::Metadata(m)=>{let cols:Vec<String>=m.columns().iter().map(|c|c.name().to_string()).collect();if result.columns.is_empty(){result.columns=cols;}else{result.truncated=true;}},
                     tiberius::QueryItem::Row(row)=>{
-                        if result.rows.len()>=MAX || result.truncated{result.truncated=true;continue;}
+                        if result.rows.len()>=max || result.truncated{result.truncated=true;continue;}
                         let values=row.into_iter().map(|v| match v {
                             tiberius::ColumnData::String(x)=>x.map(|s|s.into_owned()),
                             tiberius::ColumnData::Binary(x)=>x.map(|s|bytes(s.into_owned())),
