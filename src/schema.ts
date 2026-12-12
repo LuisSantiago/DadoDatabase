@@ -11,6 +11,30 @@ export const label=(t:TableRef)=>[t.schema,t.name].filter(Boolean).join('.');
 export const quote=(v:string,e:Engine)=>e==='mysql'||e==='mariadb'?'\x60'+v.replaceAll('\x60','\x60\x60')+'\x60':e==='mssql'?'['+v.replaceAll(']',']]')+']':'"'+v.replaceAll('"','""')+'"';
 export const qualified=(t:TableRef,e:Engine)=>[t.schema,t.name].filter(Boolean).map(x=>quote(x,e)).join('.');
 export const refFrom=(r:string[]):TableRef=>r.length===1?{schema:'',name:r[0]}:{schema:r[0],name:r[1]};
+// Database connection strings sometimes contain unescaped userinfo.
+// Prefer standard URLs; only recover raw credentials when standard parsing fails.
+function connectionUrl(input:string):URL{
+ const supported=/^(postgres(?:ql)?|mysql|mariadb|mssql|sqlserver):\/\//i;
+ if(!supported.test(input))throw Error('Protocolo no compatible: usa postgresql, mysql, mariadb, sqlserver o sqlite.');
+ try{
+  const u=new URL(input);
+  if(u.hostname&&(u.pathname.length>1||u.searchParams.get('database'))&&!u.hash)return u;
+ }catch{/* retry common unescaped credentials */}
+ // Require a recognizable host/port and database suffix. Do not recover a URL
+ // without an authority delimiter or guess which part of the password is a port.
+ const m=input.match(/^([a-z][a-z0-9+.-]*:\/\/)([\s\S]+?)@(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(:\d+)?(\/[^?#@]*)?(\?[^#]*)?$/i);
+ if(!m||(!m[5]&&!m[6]))throw Error('URL de conexión inválida. Revisa usuario, contraseña, servidor, puerto y base de datos.');
+ const separator=m[2].indexOf(':');
+ if(separator<0)throw Error('URL de conexión inválida. Codifica los caracteres especiales del usuario.');
+ // Preserve already percent-encoded credentials; tolerate a literal percent.
+ const encode=(v:string)=>encodeURIComponent(decodeURIComponent(v.replace(/%(?![0-9a-f]{2})/gi,'%25')));
+ try{
+  const user=encode(m[2].slice(0,separator)),password=encode(m[2].slice(separator+1));
+  const u=new URL(m[1]+user+':'+password+'@'+m[3]+(m[4]||'')+(m[5]||'')+(m[6]||''));
+  if(!u.hostname||u.hash)throw Error();
+  return u;
+ }catch{throw Error('URL de conexión inválida. Revisa las credenciales y el puerto.');}
+}
 export function parseConnection(raw:string){
  const input=raw.trim();
  if(/^sqlite:/i.test(input)){
@@ -19,7 +43,7 @@ export function parseConnection(raw:string){
   if(!path||path===':memory:'||path.includes('\0')||!(/^(\/|[A-Za-z]:[\\/])/.test(path)))throw Error('Indica una ruta SQLite absoluta, por ejemplo sqlite:///ruta/base.db');
   return {engine:'sqlite' as Engine,host:'',port:0,database:path,user:'',password:'',tls:false,warning:''};
  }
- const u=new URL(input);
+ const u=connectionUrl(input);
  const aliases:Record<string,Engine>={postgres:'postgres',postgresql:'postgres',mysql:'mysql',mariadb:'mariadb',mssql:'mssql',sqlserver:'mssql'};
  const engine=aliases[u.protocol.slice(0,-1).toLowerCase()];
  if(!engine)throw Error('Protocolo no compatible: usa postgresql, mysql, mariadb, sqlserver o sqlite.');

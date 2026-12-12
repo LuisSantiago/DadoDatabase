@@ -9,3 +9,15 @@ test('foreign keys use every part',()=>{assert.equal(relationWhere(c.relations[0
 test('safe text values',()=>{const t={schema:'s',name:'t'};const q=updateSql(t,c.columns,['id','tenant','name'],['1','2','old'],'name',{kind:'text',text:"a'b\\c"},'mysql');assert.match(q,/CONVERT\(X'6127625c63' USING utf8mb4\)/);});
 
 test('safe filters and DDL introspection',()=>{assert.equal(dataPredicate('name','null','','sqlite'),'"name" IS NULL');assert.equal(ddlQuery({schema:'',name:'test'},'sqlite'),"SELECT sql FROM sqlite_master WHERE name='test' AND type IN ('table','view')");});
+
+test('unescaped email user and reserved password characters',()=>{
+ const p=parseConnection('mariadb://demo@example.org:fake#123@db.example.org:3123/sample_db');
+ assert.equal(p.engine,'mariadb');assert.equal(p.user,'demo@example.org');assert.equal(p.password,'fake#123');
+ assert.equal(p.host,'db.example.org');assert.equal(p.port,3123);assert.equal(p.database,'sample_db');assert.equal(p.tls,true);
+ const q=parseConnection('postgresql://demo%40example.org:p%40ss#word@db.example.org:5432/sample?sslmode=disable');
+ assert.equal(q.user,'demo@example.org');assert.equal(q.password,'p@ss#word');assert.equal(q.tls,false);
+ const v=parseConnection('mysql://demo:p#%/?:@word@[2001:db8::1]:3307/sample');
+ assert.equal(v.password,'p#%/?:@word');assert.equal(v.host,'2001:db8::1');assert.equal(v.port,3307);
+ assert.throws(()=>parseConnection('mariadb://demo:fake#123@db.example.org:99999/sample'),/URL de conexión inválida/);
+ assert.equal(parseConnection('mysql://demo:p%23ss@db.example.org/sample').password,'p#ss');
+});
