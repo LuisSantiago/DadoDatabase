@@ -76,7 +76,8 @@ jobs:
           if (!$installed -or (Get-AuthenticodeSignature $installed.FullName).Status -ne 'Valid') { throw 'The installed EXE must also be signed' }
           New-Item -ItemType Directory -Force -Path distribution, portable | Out-Null
           Copy-Item $exe.FullName portable/DadoDatabase.exe
-          Copy-Item docs/portable.txt portable/
+          (Get-Content docs/portable.txt -Raw).Replace("This preview is not Authenticode-signed. Windows Smart App Control may`nblock it even when extracted from a ZIP.","This preview has passed Authenticode verification in CI. Windows policy may still block execution.") | Set-Content portable/portable.txt
+          Copy-Item LICENSE portable/
           Copy-Item $msi.FullName distribution/
           Compress-Archive -Path portable/* -DestinationPath distribution/DadoDatabase_x64_signed_portable.zip -Force
           Get-ChildItem distribution -File | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize

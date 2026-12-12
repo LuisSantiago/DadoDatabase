@@ -29,12 +29,12 @@ The browser demo runs a disposable SQLite sample shop locally, with fictional da
 
 <p>
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Windows-MSI-E84823?style=for-the-badge"></a>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml"><img alt="Download portable Windows ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download portable Windows ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge"></a>
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for macOS" src="https://img.shields.io/badge/macOS-DMG-4E4E4D?style=for-the-badge&logo=apple&logoColor=white"></a>
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Linux" src="https://img.shields.io/badge/Linux-AppImage%20%2F%20DEB-E84823?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
-Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI and portable ZIP), macOS Apple Silicon and Intel, and Linux x64 are build targets. **Until the first release is published**, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Buttons deliberately point to the release list rather than guessing asset filenames.
+Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI and portable ZIP), macOS Apple Silicon and Intel, and Linux x64 are build targets. If no preview or stable release is available yet, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Windows portable ZIP and MSI are included in successful build artifacts; an unsigned prerelease is created once per version after the full build matrix passes. Smart App Control can block unsigned binaries; use the browser demo or an isolated VM.
 
 ## A database client that stays out of your way
 

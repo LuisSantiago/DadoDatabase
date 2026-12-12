@@ -2,7 +2,7 @@
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import {type SqlValue} from 'sql.js';
-const version='0.5.0';
+import {version} from '../package.json';
 export async function installDemoBridge(){
  const SQL=await initSqlJs({locateFile:()=>wasmUrl});
  const db=new SQL.Database();
@@ -18,7 +18,7 @@ export async function installDemoBridge(){
  INSERT INTO order_items VALUES(1,1048,1,1),(2,1048,2,1),(3,1047,3,1),(4,1046,1,2);`);
  const profile={id:'demo',name:'Sample shop',engine:'sqlite',host:'',port:0,database:'sample.db',user:'',tls:false,readOnly:false,ssh:null,remember:false};
  let workspace=JSON.stringify({profiles:[profile],favorites:[{id:'sample-query',profileId:'demo',name:'Orders and customers',sql:'SELECT o.id,c.name,o.total,o.status FROM orders o JOIN customers c ON c.id=o.customer_id ORDER BY o.id DESC;'}],history:[],theme:'dark',language:'en',checkUpdates:false,recoveredTabs:[{id:'sample-tab',profileId:'demo',title:'Sample query',sql:'SELECT * FROM orders ORDER BY id DESC;'}]});
- let status='disconnected',last=0,idle=120,cb=0;
+ let status='disconnected',last=0,idle=120,cb=0,hasConnected=false;
  const callbacks=new Map<number,Function>();
  const expiry=()=>{if(status==='connected'&&idle>0&&Date.now()-last>=idle*1000)status='idle'};
  const value=(v:SqlValue):string|null=>v===null?null:v instanceof Uint8Array?'0x'+Array.from(v.slice(0,128),n=>n.toString(16).padStart(2,'0')).join('')+(v.length>128?'…':''):String(v);
@@ -33,13 +33,13 @@ export async function installDemoBridge(){
    case 'set_idle_timeout':idle=Math.max(0,Math.min(86400,Number(args.seconds)||0));return null;
    case 'connection_status':expiry();return {demo:status};
    case 'disconnect':status='disconnected';return null;
-   case 'reconnect':if(args.profile?.id!=='demo')throw Error('Only the sample database is available.');status='connected';last=Date.now();return null;
+   case 'reconnect':if(args.profile?.id!=='demo')throw Error('Only the sample database is available.');status='connected';hasConnected=true;last=Date.now();return null;
    case 'plugin:app|version':return version;
    case 'plugin:opener|open_url':{const url=String(args.url||'');if(/^https:\/\/github\.com\/(sponsors\/LuisSantiago|LuisSantiago\/DadoDatabase\/issues\/new)(?:\?|$)/i.test(url)){window.open(url,'_blank','noopener,noreferrer');return null;}throw Error('External action unavailable in demo.');}
    case 'run_query':{
     if(args.profile?.id!=='demo')throw Error('Only the sample SQLite database is available.');
     expiry();
-    if((status==='idle'||status==='lost')&&args.autoReconnect===false)throw Error('Connection closed. Use Reconnect.');
+    if(hasConnected&&status!=='connected'&&args.autoReconnect===false)throw Error('Connection closed. Use Reconnect.');
     const start=performance.now(),max=args.catalog?20000:Math.max(100,Math.min(20000,Number(args.rowLimit)||1000));
     // SQLite runs entirely in this browser tab; nothing is sent to a database server.
     const sql=String(args.sql||'').trim();
@@ -48,7 +48,7 @@ export async function installDemoBridge(){
     if(/\b(?:ATTACH|DETACH|VACUUM|load_extension|WITH\s+RECURSIVE)\b/i.test(sql))throw Error('This operation is disabled in the demo.');
     try{
       const sets=db.exec(sql),first=sets[0];
-      status='connected';last=Date.now();
+      status='connected';hasConnected=true;last=Date.now();
       return {columns:first?.columns??[],rows:(first?.values??[]).slice(0,max).map(row=>row.map(value)),affected:db.getRowsModified(),truncated:sets.length>1||(first?.values.length??0)>max,elapsedMs:Math.round(performance.now()-start)};
     }catch(e){status='lost';throw Error(e instanceof Error?e.message:String(e));}
    }

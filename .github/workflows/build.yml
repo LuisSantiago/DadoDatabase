@@ -57,9 +57,30 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item (Join-Path $release 'dabase.exe') (Join-Path $stage 'DadoDatabase.exe')
           Copy-Item 'docs/portable.txt' $stage
+          Copy-Item LICENSE $stage
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           Compress-Archive -Path "$stage/*" -DestinationPath (Join-Path $dest "DadoDatabase_${version}_x64_portable.zip") -Force
           Get-FileHash (Join-Path $dest "DadoDatabase_${version}_x64_portable.zip") -Algorithm SHA256
+      - name: Smoke-test extracted portable EXE
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem "src-tauri/target/${{ matrix.target }}/release/bundle/portable" -Filter *.zip | Select-Object -First 1
+          $dest = Join-Path $env:RUNNER_TEMP 'portable-smoke'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $dest -Force
+          $startup = Join-Path $env:LOCALAPPDATA 'DadoDatabase\startup.log'
+          Remove-Item $startup -ErrorAction SilentlyContinue
+          $process = Start-Process (Join-Path $dest 'DadoDatabase.exe') -PassThru
+          try {
+            for ($i=0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $process.Refresh()
+              if ($process.HasExited) { throw "Portable app exited: $($process.ExitCode)" }
+              if ((Test-Path $startup) -and (Select-String -Path $startup -Pattern "Frontend ready" -Quiet)) { break }
+            }
+            if (!(Test-Path $startup) -or !(Select-String -Path $startup -Pattern "Frontend ready" -Quiet)) { throw "Portable frontend did not start" }
+            Get-Content $startup
+          } finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
       - name: Install MSI and smoke-test desktop startup
         if: runner.os == 'Windows'
         shell: pwsh
@@ -118,3 +139,37 @@ jobs:
           name: Windows-startup-diagnostics
           path: startup-diagnostics/
           if-no-files-found: ignore
+
+  publish-preview:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'LuisSantiago/DadoDatabase'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: preview-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: DadoDatabase-*
+          path: release-files
+          merge-multiple: false
+      - name: Publish one unsigned preview per version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}-preview"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Preview already published; assets are immutable."
+            exit 0
+          fi
+          mkdir -p preview
+          find release-files -type f \( -name '*.msi' -o -name '*.zip' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp -n {} preview/ \;
+          test -n "$(find preview -name '*.msi' -print -quit)"
+          test -n "$(find preview -name '*portable.zip' -print -quit)"
+          (cd preview && sha256sum ./* > SHA256SUMS.txt)
+          gh release create "$tag" preview/* --target "$GITHUB_SHA" --prerelease --title "DadoDatabase $version — unsigned preview" --notes "Test build from GitHub Actions. Windows EXE/MSI are not Authenticode-signed; Smart App Control may block them. Use the browser demo or an isolated VM. No automatic updates in this preview. SHA256SUMS.txt verifies download integrity, not publisher identity."

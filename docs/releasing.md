@@ -19,3 +19,5 @@ Windows builds now produce MSI only, using the lightweight WebView2 download boo
 ## Portable and browser previews
 
 The regular Windows build includes a portable ZIP alongside the MSI. These preview artifacts are unsigned. The browser demo is deployed by `pages.yml`; enable Settings → Pages → Source → GitHub Actions. For SignPath onboarding and signing workflow configuration, see [code signing policy](code-signing.md). Do not apply a Tauri update signature before Authenticode signing changes the installer bytes; regenerate the update signatures and manifest after the final signed installer is produced.
+
+The normal main-branch CI publishes a single explicitly unsigned prerelease per version after all build jobs pass. It never replaces existing assets. No Tauri update manifest is generated for previews. The portable ZIP has an independent startup smoke test on Windows.
