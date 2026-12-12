@@ -35,11 +35,11 @@ Connect to PostgreSQL, MySQL, MariaDB, SQLite or SQL Server. Browse tables, run 
 
 ## Screenshots and interface
 
-The following are illustrative interface previews based on the implemented UI, using fictional data. The [screenshots workflow](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/screenshots.yml) captures the actual React interface in a browser with a mocked desktop bridge and a sample database; it does not connect to a real server.
+The following are screenshots of the actual React interface in a browser using fictional data and a mocked desktop bridge. The [screenshots workflow](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/screenshots.yml) captures the actual React interface in a browser with a mocked desktop bridge and a sample database; it does not connect to a real server.
 
 <!-- screenshots:start -->
-<p align="center"><img src="docs/screenshots/workspace.svg" width="900" alt="SQL workspace and table grid preview"></p>
-<p align="center"><img src="docs/screenshots/connection.svg" width="440" alt="Connection dialog preview"> <img src="docs/screenshots/relationships.svg" width="440" alt="Entity relationship diagram preview"></p>
+<p align="center"><img src="docs/screenshots/workspace.png" width="900" alt="SQL workspace and table grid screenshot"></p>
+<p align="center"><img src="docs/screenshots/connection.png" width="440" alt="Connection dialog screenshot"> <img src="docs/screenshots/relationships.png" width="440" alt="Entity relationship diagram screenshot"></p>
 <!-- screenshots:end -->
 
 ## Features
