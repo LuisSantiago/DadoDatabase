@@ -14,4 +14,4 @@ Normal CI builds do not enable the signed updater channel. Install the first sig
 
 See [Tauri's official guide](https://v2.tauri.app/distribute/pipelines/github/) and [updater documentation](https://v2.tauri.app/plugin/updater/).
 
-Windows builds now produce MSI only, including the offline WebView2 installer. The normal CI pipeline installs the MSI and checks that the desktop frontend reports startup. On Windows, diagnostic logs are at `%LOCALAPPDATA%\DadoDatabase\startup.log`. They contain startup stages, not SQL or credentials.
+Windows builds now produce MSI only, using the lightweight WebView2 download bootstrapper. Internet access is needed during installation only if the WebView2 runtime is missing. The normal CI pipeline installs the MSI and checks that the desktop frontend reports startup. On Windows, diagnostic logs are at `%LOCALAPPDATA%\DadoDatabase\startup.log`. They contain startup stages, not SQL or credentials.

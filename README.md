@@ -102,7 +102,7 @@ The project is publicly hosted. No explicit software license has been verified; 
 
 ### 0.5.0 — Unreleased
 
-- Windows MSI-only distribution with offline WebView2 installer and installed-app startup smoke test.
+- Lightweight Windows MSI-only distribution with WebView2 downloaded only when needed and an installed-app startup smoke test.
 - Persistent database sessions, configurable idle disconnect, status and manual reconnect.
 - Settings for language, theme, startup updates, connection and query timeouts, SQL editor and history.
 - Startup diagnostics in `%LOCALAPPDATA%\DadoDatabase\startup.log`.
