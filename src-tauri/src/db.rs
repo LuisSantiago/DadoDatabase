@@ -38,7 +38,7 @@ pub async fn run(p:Profile,s:Secrets,sql:String)->Result<ResultSet,String>{
         if p.ssh.is_some(){return Err("SQLite remoto no admitido; selecciona un archivo local".into());}
         let options=SqliteConnectOptions::new().filename(&p.database).read_only(p.read_only).create_if_missing(false);
         let mut c=SqliteConnection::connect_with(&options).await.map_err(err)?;
-        return collect!((&mut c),&sql; bool,i64,f64,String,chrono::NaiveDate,chrono::NaiveDateTime);
+        return collect!((&mut c),&sql; i64,f64,String,bool,chrono::NaiveDate,chrono::NaiveDateTime);
     }
     let tunnel=match p.ssh.clone(){Some(ssh)=>Some(tunnel::open(ssh,s.ssh_password.clone(),p.host.clone(),p.port).await?),None=>None};
     let (host,port)=match &tunnel{Some(t)=>("127.0.0.1",t.port),None=>(p.host.as_str(),p.port)};
@@ -90,5 +90,24 @@ pub async fn run(p:Profile,s:Secrets,sql:String)->Result<ResultSet,String>{
             Ok(result)
         },
         _=>Err("Motor desconocido".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn sqlite_query_and_readonly() {
+        let path=std::env::temp_dir().join(format!("dabase-test-{}-{}.sqlite",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let mut c=SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path).create_if_missing(true)).await.unwrap();
+        sqlx::query("CREATE TABLE example(id INTEGER, name TEXT)").execute(&mut c).await.unwrap();
+        sqlx::query("INSERT INTO example VALUES (42,'hello'),(43,NULL)").execute(&mut c).await.unwrap();
+        c.close().await.unwrap();
+        let p=Profile{id:"test".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:true,ssh:None};
+        let r=run(p.clone(),Secrets::default(),"SELECT * FROM example ORDER BY id".into()).await.unwrap();
+        assert_eq!(r.columns,vec!["id","name"]);
+        assert_eq!(r.rows,vec![vec![Some("42".into()),Some("hello".into())],vec![Some("43".into()),None]]);
+        assert!(run(p,Secrets::default(),"DELETE FROM example".into()).await.is_err());
+        let _=std::fs::remove_file(path);
     }
 }

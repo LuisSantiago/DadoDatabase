@@ -79,7 +79,7 @@ async fn fill(id:String, mut s:Secrets, use_saved:bool) -> Result<Secrets,String
 #[tauri::command]
 async fn run_query(profile:Profile, secrets:Secrets, use_saved:bool, sql:String, confirmed:bool) -> Result<ResultSet,String> {
     if sql.trim().is_empty() {return Err("Escribe una consulta".into());}
-    if !profile.read_only && !confirmed {return Err("Confirma la ejecución".into());}
+    if (!profile.read_only || profile.engine == "mssql") && !confirmed {return Err("Confirma la ejecución".into());}
     let s=fill(profile.id.clone(),secrets,use_saved).await?;
     let start=std::time::Instant::now();
     let mut result=tokio::time::timeout(std::time::Duration::from_secs(60),db::run(profile,s,sql)).await.map_err(|_|"Tiempo límite de 60 s; comprueba el estado en el servidor antes de reintentar".to_string())??;
