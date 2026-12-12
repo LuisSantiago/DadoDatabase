@@ -5,6 +5,8 @@ await mkdir(dir,{recursive:true});
 const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+ const pageErrors=[];
+ page.on('pageerror',error=>{pageErrors.push(error);console.error('Browser error:',error.stack||error.message)});
  await page.addInitScript(()=>{
   const profile={id:'demo',name:'Demo workspace',engine:'postgres',host:'localhost',port:5432,database:'sample',user:'demo',tls:true,readOnly:true,ssh:null,remember:false};
   const fields={customers:[['id','integer','NO','1'],['name','text','NO','0'],['email','text','YES','0']],orders:[['id','integer','NO','1'],['customer_id','integer','NO','0'],['total','numeric','NO','0'],['status','text','NO','0']],products:[['id','integer','NO','1'],['name','text','NO','0'],['price','numeric','NO','0']],order_items:[['id','integer','NO','1'],['order_id','integer','NO','0'],['product_id','integer','NO','0'],['quantity','integer','NO','0']]};
@@ -39,5 +41,8 @@ try{
  await page.locator('.modal-head button').click();
  await page.getByRole('button',{name:'ER diagram',exact:true}).click();
  await page.getByText('Entity relationship diagram',{exact:true}).waitFor();
+ await page.locator('.diagram-table').nth(3).waitFor();
+ if(await page.locator('.diagram-table').count()!==4)throw Error('Expected four demo tables');
+ if(pageErrors.length)throw Error('Browser errors: '+pageErrors.map(e=>e.message).join('; '));
  await page.screenshot({path:dir+'/relationships.png'});
 }finally{await browser.close()}

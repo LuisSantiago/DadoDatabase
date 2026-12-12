@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm run build
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - name: Capture browser UI with demo bridge
