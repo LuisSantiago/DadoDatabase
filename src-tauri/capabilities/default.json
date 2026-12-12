@@ -6,6 +6,28 @@
     "main"
   ],
   "permissions": [
-    "core:default"
+    "core:default",
+    "updater:default",
+    "process:allow-restart",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://github.com/sponsors/LuisSantiago"
+        },
+        {
+          "url": "https://github.com/LuisSantiago/Dabase/issues/new"
+        },
+        {
+          "url": "https://github.com/LuisSantiago/Dabase/issues/new?*"
+        },
+        {
+          "url": "https://github.com/LuisSantiago/DadoDatabase/issues/new"
+        },
+        {
+          "url": "https://github.com/LuisSantiago/DadoDatabase/issues/new?*"
+        }
+      ]
+    }
   ]
 }

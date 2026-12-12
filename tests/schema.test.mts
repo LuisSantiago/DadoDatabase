@@ -21,3 +21,5 @@ test('unescaped email user and reserved password characters',()=>{
  assert.throws(()=>parseConnection('mariadb://demo:fake#123@db.example.org:99999/sample'),/URL de conexión inválida/);
  assert.equal(parseConnection('mysql://demo:p%23ss@db.example.org/sample').password,'p#ss');
 });
+
+test('foreign key navigation uses selected non-PK source value and not entire table',()=>{const catalog=decodeCatalog([['s','orders','id','integer','NO',null,'1'],['s','orders','customer_id','integer','YES',null,'0'],['s','customers','id','integer','NO',null,'1']],[['s','orders','fk_customer','s','customers','customer_id','id','1']],false);const fk=catalog.relations[0];assert.equal(relationWhere(fk,false,catalog,['id','customer_id'],['100','42'],'postgres'),'"id" = 42');assert.match(selectSql(fk.to,'postgres',relationWhere(fk,false,catalog,['id','customer_id'],['100','42'],'postgres')),/WHERE "id" = 42/);assert.throws(()=>relationWhere(fk,false,catalog,['id','customer_id'],['100',null],'postgres'));});

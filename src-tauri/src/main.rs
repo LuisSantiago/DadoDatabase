@@ -86,5 +86,5 @@ async fn run_query(profile:Profile, secrets:Secrets, use_saved:bool, sql:String,
     result.elapsed_ms=start.elapsed().as_millis(); Ok(result)
 }
 fn main() {
-    tauri::Builder::default().invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query]).run(tauri::generate_context!()).expect("Dabase failed");
+    tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init()).plugin(tauri_plugin_opener::init()).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query]).run(tauri::generate_context!()).expect("Dabase failed");
 }

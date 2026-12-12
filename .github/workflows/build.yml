@@ -1,4 +1,4 @@
-name: Build Dabase
+name: Build DadoDatabase
 on:
   push:
     branches: [main]
@@ -48,7 +48,7 @@ jobs:
       - run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       - uses: actions/upload-artifact@v4
         with:
-          name: Dabase-${{ matrix.target }}
+          name: DadoDatabase-${{ matrix.target }}
           path: |
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi

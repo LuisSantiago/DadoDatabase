@@ -1,6 +1,6 @@
 [package]
 name = "dabase"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -18,3 +18,7 @@ uuid = "1"
 tiberius = { version = "0.12", default-features = false, features = ["tds73", "rustls", "chrono"] }
 ssh2 = { version = "0.9", features = ["vendored-openssl"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+tauri-plugin-opener = "2"
