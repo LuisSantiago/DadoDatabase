@@ -1,0 +1,5 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {languages,defaultLanguage,validLanguage,translate} from '../src/i18n.ts';
+test('English is always the default and invalid preferences fall back',()=>{assert.equal(defaultLanguage(),'en');assert.equal(validLanguage('es'),'es');assert.equal(validLanguage('invalid'),'en');assert.equal(translate('en','Nueva conexión'),'New connection');assert.equal(translate('es','Nueva conexión'),'Nueva conexión')});
+test('all supported locales localize core navigation and preserve unknown strings',()=>{assert.equal(Object.keys(languages).length,12);for(const code of Object.keys(languages) as (keyof typeof languages)[]){for(const key of ['Nueva conexión','Datos','Ejecutar SQL','Idioma','Ir a la tabla'])assert.ok(translate(code,key).length>0);assert.equal(translate(code,'SQLSTATE 42P01'),'SQLSTATE 42P01')}assert.equal(translate('zh','Nueva conexión'),'新建连接');assert.equal(translate('pt','Guardar'),'Salvar');assert.equal(translate('ar','Idioma'),'اللغة');assert.equal(translate('de','No se pudo abrir el navegador.'),'Could not open browser.')});

@@ -2,7 +2,7 @@ name: Publish signed DadoDatabase draft
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
@@ -41,24 +41,20 @@ jobs:
       - name: Configure public distribution
         env:
           PUBLIC_KEY: ${{ vars.DADODATABASE_UPDATER_PUBLIC_KEY }}
-          RELEASE_TOKEN: ${{ secrets.DADODATABASE_RELEASE_TOKEN }}
           SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: node scripts/configure-release.mjs
       - run: npm install
       - run: npm run tauri -- icon app-icon.svg
       - run: npm run build
-      - run: node --experimental-strip-types --test tests/schema.test.mts
+      - run: node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts
       - run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
       - uses: tauri-apps/tauri-action@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.DADODATABASE_RELEASE_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           VITE_UPDATE_CHANNEL: "true"
-          VITE_PUBLIC_REPO: LuisSantiago/DadoDatabase
         with:
-          owner: LuisSantiago
-          repo: DadoDatabase
           releaseCommitish: main
           tagName: v__VERSION__
           releaseName: DadoDatabase v__VERSION__

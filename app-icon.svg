@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="190" fill="#ffffff"/><g stroke="#4E4E4D" stroke-width="23" stroke-linejoin="round"><path d="M170 420 512 255 854 420 854 752 512 920 170 752Z" fill="#ffffff"/><path d="M170 420 512 590 854 420M512 590V920" fill="none"/><path d="M170 420V310C218 185 315 164 390 172 493 72 635 89 689 137 736 166 810 100 852 79 867 198 852 320 826 377 781 307 748 301 720 317 638 353 547 235 451 225 367 217 356 313 310 351 255 396 213 391 170 420Z" fill="#4E4E4D" stroke="none"/></g><g stroke="#E84823" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M170 451 337 370C365 354 427 349 467 366L526 396 585 420 640 405 806 424"/><path d="M335 385C332 450 344 549 367 599 390 639 463 620 499 600 532 582 541 485 526 430 515 390 466 376 420 374 379 372 348 375 335 385ZM640 421C617 444 615 511 637 565 654 602 713 592 751 571 777 548 789 483 783 443 767 417 675 398 640 421Z"/><path d="M526 447Q580 402 630 447"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>DadoDatabase</title>
+  <rect x="36" y="36" width="952" height="952" rx="210" fill="#ffffff"/>
+  <g fill="#4E4E4D">
+    <path d="M206 305v169c0 77 137 140 306 140s306-63 306-140V305c-52 74-172 118-306 118S258 379 206 305Z"/>
+    <path d="M206 508v167c0 77 137 140 306 140s306-63 306-140V508c-52 74-172 118-306 118S258 582 206 508Z"/>
+    <ellipse cx="512" cy="266" rx="306" ry="140"/>
+  </g>
+  <g fill="none" stroke="#E84823" stroke-width="31" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M176 453 230 472m564 0 54-19M464 478c30-39 66-39 96 0"/>
+    <rect x="228" y="433" width="236" height="180" rx="58" fill="#ffffff"/>
+    <rect x="560" y="433" width="236" height="180" rx="58" fill="#ffffff"/>
+  </g>
+</svg>

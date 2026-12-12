@@ -1,0 +1,43 @@
+import {chromium} from 'playwright';
+import {mkdir} from 'node:fs/promises';
+const dir='docs/screenshots';
+await mkdir(dir,{recursive:true});
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+ await page.addInitScript(()=>{
+  const profile={id:'demo',name:'Demo workspace',engine:'postgres',host:'localhost',port:5432,database:'sample',user:'demo',tls:true,readOnly:true,ssh:null,remember:false};
+  const fields={customers:[['id','integer','NO','1'],['name','text','NO','0'],['email','text','YES','0']],orders:[['id','integer','NO','1'],['customer_id','integer','NO','0'],['total','numeric','NO','0'],['status','text','NO','0']],products:[['id','integer','NO','1'],['name','text','NO','0'],['price','numeric','NO','0']],order_items:[['id','integer','NO','1'],['order_id','integer','NO','0'],['product_id','integer','NO','0'],['quantity','integer','NO','0']]};
+  const catalog=Object.entries(fields).flatMap(([name,cols])=>cols.map(([c,type,nullable,pk])=>['public',name,c,type,nullable,null,pk]));
+  const relations=[['public','orders','fk_customer','public','customers','customer_id','id','1'],['public','order_items','fk_order','public','orders','order_id','id','1'],['public','order_items','fk_product','public','products','product_id','id','1']];
+  const result=(columns,rows)=>({columns,rows,affected:0,truncated:false,elapsedMs:24});
+  let cb=0;
+  window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback:()=>++cb,unregisterCallback:()=>{},invoke:async(cmd,args={})=>{
+   if(cmd==='load_workspace')return JSON.stringify({profiles:[profile],favorites:[{id:'fav',profileId:'demo',name:'Recent orders',sql:"SELECT * FROM orders WHERE status = 'paid';"}],history:[],theme:'dark',language:'en',checkUpdates:false});
+   if(cmd==='save_workspace')return null;
+   if(cmd==='plugin:app|version')return '0.4.0';
+   if(cmd==='run_query'){
+    const sql=args.sql.toLowerCase();
+    if(sql.includes('information_schema.tables'))return result(['table_schema','table_name'],Object.keys(fields).map(n=>['public',n]));
+    if(sql.includes('pg_attribute')&&sql.includes("k.contype='p'"))return result(['schema','table','column','type','nullable','default','pk'],catalog);
+    if(sql.includes('pg_constraint')&&sql.includes("k.contype='f'"))return result(['schema','table','constraint','target_schema','target_table','column','target_column','ordinal'],relations);
+    if(sql.includes('orders'))return result(['id','customer_id','total','status'],[['1048','42','125.00','paid'],['1047','56','89.90','paid'],['1046','18','210.00','pending'],['1045','92','49.50','paid']]);
+    return result(['id','name'],[['42','Sample customer']]);
+   }
+   return null;
+  }};
+ });
+ await page.goto('http://127.0.0.1:1420',{waitUntil:'networkidle'});
+ await page.getByRole('button',{name:'Demo workspace'}).click();
+ await page.getByRole('button',{name:'Tables',exact:true}).first().click();
+ await page.getByRole('button',{name:'public.orders',exact:true}).click();
+ await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
+ await page.screenshot({path:dir+'/workspace.png'});
+ await page.getByRole('button',{name:'New connection',exact:true}).first().click();
+ await page.getByText('Import connection URL',{exact:true}).waitFor();
+ await page.screenshot({path:dir+'/connection.png'});
+ await page.locator('.modal-head button').click();
+ await page.getByRole('button',{name:'ER diagram',exact:true}).click();
+ await page.getByText('Entity relationship diagram',{exact:true}).waitFor();
+ await page.screenshot({path:dir+'/relationships.png'});
+}finally{await browser.close()}

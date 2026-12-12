@@ -6,8 +6,7 @@ import {Coffee,Bug,RefreshCw,X} from 'lucide-react';
 import {type Language,translate} from './i18n';
 export type SupportHandle={isOpen:()=>boolean};
 const enabled=import.meta.env.VITE_UPDATE_CHANNEL==='true';
-const publicRepo=import.meta.env.VITE_PUBLIC_REPO==='LuisSantiago/DadoDatabase';
-const repo=publicRepo?'DadoDatabase':'Dabase';
+const repo='DadoDatabase';
 type Props={version:string;lang:Language;ready:boolean;busy:boolean;auto:boolean;onAuto:(v:boolean)=>void;beforeInstall:()=>Promise<unknown>};
 export const Support=forwardRef<SupportHandle,Props>(function Support({version,lang,ready,busy,auto,onAuto,beforeInstall},ref){
  const t=(s:string)=>translate(lang,s);
@@ -44,7 +43,7 @@ export const Support=forwardRef<SupportHandle,Props>(function Support({version,l
  <button title={t('Errores y sugerencias')} onClick={()=>setModal('feedback')}><Bug size={16}/><span>{t('Errores y sugerencias')}</span></button>
  <button title={t('Buscar actualizaciones')} onClick={()=>look(true)}><RefreshCw size={16} className={working?'spinning':''}/>{pending&&<span className="update-dot"/>}</button>
  {modal&&<div className="overlay support-overlay"><div className="modal"><div className="modal-head"><h2>{t(modal==='updates'?'Buscar actualizaciones':'Errores y sugerencias')}</h2><button disabled={installing} onClick={()=>setModal(null)}><X/></button></div>
- {modal==='updates'?<><p>DadoDatabase {version}{pending?' → '+pending.version:''}</p><p role="status">{t(status)}</p>{pending?.body&&<pre className="release-notes">{pending.body}</pre>}<label className="check"><input type="checkbox" checked={auto} onChange={e=>onAuto(e.target.checked)}/> {t('Comprobar al iniciar')}</label><div className="modal-actions"><span className="spacer"/><button disabled={working||installing} onClick={()=>look(true)}>{t('Buscar actualizaciones')}</button><button disabled={installing} onClick={()=>setModal(null)}>{t('Más tarde')}</button>{pending&&<button className="primary" disabled={busy||working||installing} onClick={install}>{t('Actualizar ahora')}</button>}</div></>:<><p>{t('No adjuntes contraseñas, consultas ni datos privados.')}</p>{!publicRepo&&<p className="hint">{t('El repositorio actual es privado: solo usuarios autorizados pueden enviar informes.')}</p>}<div className="modal-actions"><button onClick={()=>report('bug')}><Bug size={16}/>{t('Reportar un error')}</button><button className="primary" onClick={()=>report('feature')}>{t('Sugerir una mejora')}</button></div></>}
+ {modal==='updates'?<><p>DadoDatabase {version}{pending?' → '+pending.version:''}</p><p role="status">{t(status)}</p>{pending?.body&&<pre className="release-notes">{pending.body}</pre>}<label className="check"><input type="checkbox" checked={auto} onChange={e=>onAuto(e.target.checked)}/> {t('Comprobar al iniciar')}</label><div className="modal-actions"><span className="spacer"/><button disabled={working||installing} onClick={()=>look(true)}>{t('Buscar actualizaciones')}</button><button disabled={installing} onClick={()=>setModal(null)}>{t('Más tarde')}</button>{pending&&<button className="primary" disabled={busy||working||installing} onClick={install}>{t('Actualizar ahora')}</button>}</div></>:<><p>{t('No adjuntes contraseñas, consultas ni datos privados.')}</p><div className="modal-actions"><button onClick={()=>report('bug')}><Bug size={16}/>{t('Reportar un error')}</button><button className="primary" onClick={()=>report('feature')}>{t('Sugerir una mejora')}</button></div></>}
  </div></div>}
  </div>
 });
