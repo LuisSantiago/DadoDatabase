@@ -53,7 +53,7 @@ function App(){
  const [schemas,setSchemas]=useState<Record<string,string[]>>({}),[objectMenu,setObjectMenu]=useState<{x:number;y:number;profile:Profile;table:TableRef;column?:string}|null>(null),[transfer,setTransfer]=useState<{profile:Profile;table:TableRef;columns:string[]}|null>(null);
  const awsDefaults={region:'eu-west-1',profile:'default',catalog:'AwsDataCatalog',workgroup:'primary',output:''};
  const [txInfo,setTxInfo]=useState<Record<string,TransactionInfo>>({}),[txTarget,setTxTarget]=useState<string|null>(null);
- const [version,setVersion]=useState('0.9.4'),[help,setHelp]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[statuses,setStatuses]=useState<Record<string,string>>({});
+ const [version,setVersion]=useState('0.9.5'),[help,setHelp]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[statuses,setStatuses]=useState<Record<string,string>>({});
  const prefs=normalizeSettings(w.preferences);
  const running=useRef(false),designerDirty=useRef(false);
  const [expandedConnections,setExpandedConnections]=useState<Record<string,boolean>>({}),[palette,setPalette]=useState(false),[paletteFilter,setPaletteFilter]=useState(''),[columnWidths,setColumnWidths]=useState<Record<string,number>>({}),[inspector,setInspector]=useState<{row:(string|null)[];column:number}|null>(null);

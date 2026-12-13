@@ -34,7 +34,7 @@ The browser demo runs a disposable SQLite sample shop locally, with fictional da
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Linux" src="https://img.shields.io/badge/Linux-AppImage%20%2F%20DEB-E84823?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
-Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI and portable ZIP) is the only active build target during stabilization. macOS Apple Silicon and Intel and Linux x64 remain supported targets but their CI builds are temporarily disabled. If no preview or stable release is available yet, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Windows portable ZIP and MSI are included in successful build artifacts; an unsigned prerelease is created once per version after the full build matrix passes. Smart App Control can block unsigned binaries; use the browser demo or an isolated VM.
+Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI and portable ZIP), macOS Apple Silicon and Intel (DMG), and Linux x64 (DEB and AppImage) are active build targets. If no preview or stable release is available yet, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Windows portable ZIP and MSI are included in successful build artifacts; an unsigned prerelease is created once per version after the full build matrix passes. Smart App Control can block unsigned binaries; use the browser demo or an isolated VM.
 
 ## A database client that stays out of your way
 
@@ -116,6 +116,12 @@ The source code is available under the [MIT license](LICENSE). Third-party depen
 Windows previews are currently unsigned. We are preparing an application to SignPath Foundation; no signing service or trusted publisher is claimed until acceptance and verification. See [code signing policy](docs/code-signing.md), [privacy policy](docs/privacy.md), and [license](LICENSE). Keep Windows security protections enabled.
 
 ## Changelog
+
+### 0.9.5 — Multiplatform distribution
+
+- Restore Windows, Linux x64 and macOS Intel/Apple Silicon build and release targets.
+- Verify all six installer/portable assets before publishing; exclude Linux packaging helper binaries.
+- Restore live MariaDB and PostgreSQL integration checks on Linux.
 
 ### 0.9.4 — Pinned workspace and close safeguards
 
