@@ -5,7 +5,7 @@ use serde::Serialize;
 pub struct Pending { pub operation:String, pub sql:String, pub at:String, pub affected:u64 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct Event { pub action:String, pub at:String, pub statements:u64 }
+pub struct Event { pub action:String, pub at:String, pub statements:u64, pub sql:Vec<String> }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct Info {
@@ -16,7 +16,7 @@ impl Default for Info{fn default()->Self{Self{state:"none".into(),started_at:Non
 impl Info{
  pub fn active(&self)->bool{self.state=="active"}
  pub fn uncertain(&self)->bool{self.state=="uncertain"}
- pub fn event(&mut self,action:&str){self.events.insert(0,Event{action:action.into(),at:now(),statements:self.count});self.events.truncate(50);}
+ pub fn event(&mut self,action:&str){self.events.insert(0,Event{action:action.into(),at:now(),statements:self.count,sql:self.pending.iter().take(20).map(|p|p.sql.clone()).collect()});self.events.truncate(50);}
  pub fn begin(&mut self){self.state="active".into();self.started_at=Some(now());self.count=0;self.pending.clear();self.event("begin");}
  pub fn record(&mut self,operation:&str,sql:&str,affected:u64){self.count+=1;self.pending.push(Pending{operation:operation.into(),sql:sql.chars().take(500).collect(),at:now(),affected});if self.pending.len()>100{self.pending.remove(0);}}
  pub fn finish(&mut self,action:&str){self.event(action);self.state="none".into();self.started_at=None;self.count=0;self.pending.clear();}
