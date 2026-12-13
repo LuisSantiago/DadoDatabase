@@ -42,7 +42,7 @@ function App(){
  const [schemas,setSchemas]=useState<Record<string,string[]>>({}),[objectMenu,setObjectMenu]=useState<{x:number;y:number;profile:Profile;table:TableRef;column?:string}|null>(null),[transfer,setTransfer]=useState<{profile:Profile;table:TableRef;columns:string[]}|null>(null);
  const awsDefaults={region:'eu-west-1',profile:'default',catalog:'AwsDataCatalog',workgroup:'primary',output:''};
  const [txInfo,setTxInfo]=useState<Record<string,TransactionInfo>>({}),[txTarget,setTxTarget]=useState<string|null>(null);
- const [version,setVersion]=useState('0.8.0'),[help,setHelp]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[statuses,setStatuses]=useState<Record<string,string>>({});
+ const [version,setVersion]=useState('0.8.1'),[help,setHelp]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[statuses,setStatuses]=useState<Record<string,string>>({});
  const prefs=normalizeSettings(w.preferences);
  const running=useRef(false),designerDirty=useRef(false);
  const support=useRef<SupportHandle>(null),tableSearch=useRef<HTMLInputElement>(null);
@@ -146,11 +146,15 @@ function App(){
  async function exportObject(p:Profile,object:TableRef){
   if(running.current)return;
   try{
-   const r=object.name?undefined:await refresh(p);
-   const refs=object.name?[object]:(r?.rows||[]).map(refFrom).filter(t=>t.schema===object.schema);
+   const schemaFilter=object.schema;
+   const baseQuery=p.engine==='sqlite'?"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name":p.engine==='athena'?"SELECT table_schema,table_name FROM information_schema.tables WHERE table_schema="+literal(schemaFilter,p.engine)+" AND table_type='BASE TABLE' ORDER BY table_name":"SELECT table_schema,table_name FROM information_schema.tables WHERE table_schema="+literal(schemaFilter,p.engine)+" AND table_type='BASE TABLE' ORDER BY table_name";
+   const r=object.name?undefined:await execute(p,baseQuery,undefined,undefined,true);
+   if(!object.name&&(!r||r.truncated))throw Error('Database table list is incomplete. Use a native backup tool.');
+   const refs=object.name?[object]:(r?.rows||[]).map(row=>refFrom(row.map(x=>x??''))).filter(t=>t.schema===object.schema);
    if(!refs.length)throw Error('No visible tables to export.');
    if(refs.length>100)throw Error('Basic dump supports at most 100 tables. Use a native backup tool.');
    if(p.engine==='athena'&&refs.length!==1)throw Error('Athena basic exports support one table as CSV.');
+   if(p.engine==='athena'&&!confirm(lang==='es'?'La exportación ejecuta una consulta Athena y puede generar costes de AWS. ¿Continuar?':'This Athena export runs a query and may incur AWS charges. Continue?'))return;
    const chunks=['-- DadoDatabase basic SQL export','-- Not a consistent snapshot or complete backup. Review dependencies before import.'];
    for(const t of refs){
     const ddl=ddlQuery(t,p.engine);
@@ -172,10 +176,10 @@ function App(){
  }
  async function openImport(p:Profile,object:TableRef){if(running.current)return;const c=object.name?await getCatalog(p,false,undefined,object):undefined;setTransfer({profile:p,table:object,columns:c?columnsFor(c,object).map(x=>x.name):[]})}
  async function importSteps(steps:string[]):Promise<{completed:number;error?:string}>{
-  const p=transfer?.profile;if(!p||p.readOnly||running.current)return {completed:0,error:'Import is not available.'};
+  const p=transfer?.profile;if(!p||p.readOnly||running.current)return {completed:0,error:'Import is not available.'};if(txInfo[p.id]?.state==='active'||txInfo[p.id]?.state==='uncertain')return {completed:0,error:'Resolve the managed transaction before importing into a separate session.'};
   if(p.production&&!confirm((lang==='es'?'¿Ejecutar importación en producción? ':'Run import in production? ')+p.name+' · '+steps.length+' SQL'))return {completed:0,error:'Import cancelled.'};
   running.current=true;setBusy(true);let completed=0,problem:string|undefined;
-  try{for(const sql of steps){await invoke<Result>('run_query',{profile:p,secrets:secrets[p.id]||emptySecret(),useSaved:p.remember,sql,confirmed:true,catalog:false,queryTimeout:prefs.queryTimeout,connectTimeout:prefs.connectTimeout,rowLimit:prefs.rowLimit,autoReconnect:completed===0&&prefs.autoReconnect,testOnly:false});completed++;}}
+  try{const r=await invoke<{completed:number;error?:string}>('import_script',{profile:p,secrets:secrets[p.id]||emptySecret(),useSaved:p.remember,targetSchema:transfer?.table.schema||'',steps,confirmed:true,connectTimeout:prefs.connectTimeout,queryTimeout:prefs.queryTimeout});completed=r.completed;problem=r.error||undefined;}
   catch(e){problem=String(e)}finally{running.current=false;setBusy(false);setCatalogs(old=>{const n={...old};delete n[p.id];return n});setResults({});await syncTransactions();const r=await refresh(p);const c=await getCatalog(p,true,r.rows.map(refFrom));setSchemaTarget(old=>old&&old.profile.id===p.id?{...old,catalog:c,objects:r.rows.map(refFrom),schemas:r.names}:old);}
   return {completed,error:problem};
  }

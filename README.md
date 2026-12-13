@@ -117,6 +117,11 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 
 ## Changelog
 
+### 0.8.1 — Scoped imports and explorer polish
+
+- Import runs in a separate session, targeting the selected MySQL/MariaDB database, PostgreSQL schema or Athena database.
+- Corrected database selection for new tables, context menu dismissal and base-table dump filtering.
+
 ### 0.8.0 — Database explorer
 
 - Main-window schema explorer with databases, schemas, tables and contextual operations.

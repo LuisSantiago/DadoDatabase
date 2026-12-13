@@ -36,6 +36,11 @@ export async function installDemoBridge(){
    case 'frontend_ready':return null;
    case 'set_idle_timeout':idle=Math.max(0,Math.min(86400,Number(args.seconds)||0));return null;
    case 'connection_status':expiry();return {demo:status};
+   case 'import_script':{
+    if(args.profile?.id!=='demo'||args.profile.readOnly||!args.confirmed||tx.state!=='none')throw Error('Import is not available.');
+    const steps=Array.isArray(args.steps)?args.steps:[];if(steps.length>5000)throw Error('Import too large.');
+    let completed=0;try{for(const sql of steps){if(/\b(?:ATTACH|DETACH|VACUUM|load_extension|WITH\s+RECURSIVE)\b/i.test(sql))throw Error('Unsupported demo import.');db.exec(sql);completed++;}return {completed,error:null}}catch(e){return {completed,error:String(e)}}
+   }
    case 'query_requires_confirmation':return !/^\s*SELECT\b/i.test(String(args.sql||''))||String(args.sql||'').replace(/;\s*$/,'').includes(';');
    case 'transaction_status':return {demo:structuredClone(tx)};
    case 'transaction_action':{

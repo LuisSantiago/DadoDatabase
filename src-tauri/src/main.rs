@@ -108,6 +108,34 @@ async fn reconnect(state:tauri::State<'_,sessions::Sessions>,profile:Profile,sec
 }
 #[tauri::command]
 async fn disconnect(state:tauri::State<'_,sessions::Sessions>,id:String)->Result<(),String>{state.disconnect(&id).await}
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+struct ImportOutcome{completed:usize,error:Option<String>}
+#[tauri::command]
+async fn import_script(state:tauri::State<'_,sessions::Sessions>,mut profile:Profile,secrets:Secrets,use_saved:bool,target_schema:String,steps:Vec<String>,confirmed:bool,connect_timeout:u64,query_timeout:u64)->Result<ImportOutcome,String>{
+    if profile.read_only||!confirmed{return Err("Import requires a writable connection and confirmation".into())}
+    if steps.is_empty()||steps.len()>5000||steps.iter().map(|s|s.len()).sum::<usize>()>8_000_000{return Err("Import plan is too large or empty".into())}
+    if state.transaction_status().await.get(&profile.id).map(|t|t.active()||t.uncertain()).unwrap_or(false){return Err("Resolve the managed transaction before importing into a separate session".into())}
+    if !target_schema.is_empty() && matches!(profile.engine.as_str(),"mysql"|"mariadb"|"athena"){profile.database=target_schema.clone();}
+    let s=fill(profile.id.clone(),secrets,use_saved).await?;
+    let connect=std::time::Duration::from_secs(connect_timeout.clamp(1,120));
+    let query=std::time::Duration::from_secs(query_timeout.clamp(1,3600));
+    let mut session=tokio::time::timeout(connect,db::Session::connect(&profile,&s)).await.map_err(|_|"Import connection timed out".to_string())??;
+    if profile.engine=="postgres"&&!target_schema.is_empty(){
+        let scope=format!("SET search_path TO \"{}\"",target_schema.replace('"',"\"\""));
+        tokio::time::timeout(query,session.query(&scope,100)).await.map_err(|_|"Import schema selection timed out".to_string())??;
+    }
+    let mut completed=0;
+    for sql in steps{
+        if sql.trim().is_empty(){return Ok(ImportOutcome{completed,error:Some("Empty SQL statement".into())})}
+        match tokio::time::timeout(query,session.query(&sql,100)).await{
+            Ok(Ok(_))=>completed+=1,
+            Ok(Err(e))=>return Ok(ImportOutcome{completed,error:Some(e)}),
+            Err(_)=>return Ok(ImportOutcome{completed,error:Some("Import statement timed out. Verify the actual database before retrying.".into())})
+        }
+    }
+    Ok(ImportOutcome{completed,error:None})
+}
 #[tauri::command]
 fn query_requires_confirmation(engine:String,sql:String)->bool{transactions::classify(&sql,&engine)!=transactions::Kind::Read}
 #[tauri::command]
@@ -146,6 +174,6 @@ fn main(){
             loop{interval.tick().await;handle.state::<sessions::Sessions>().reap().await;}
         });
         startup_log("Desktop setup completed");Ok(())
-    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,transaction_status,transaction_action,query_requires_confirmation,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
+    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,transaction_status,transaction_action,query_requires_confirmation,import_script,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
     if let Err(e)=result{startup_log(&format!("Startup failed: {e}"));eprintln!("DadoDatabase startup failed: {e}");std::process::exit(1);}
 }

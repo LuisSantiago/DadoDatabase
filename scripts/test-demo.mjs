@@ -21,6 +21,18 @@ try{
  await page.getByRole('button',{name:'Tables',exact:true}).first().click();
  await page.getByRole('button',{name:'orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
+ await page.getByRole('cell',{name:'1048',exact:true}).click({button:'right'});
+ await page.locator('.context-menu').getByRole('button',{name:'Copy value',exact:true}).waitFor();
+ await page.locator('header .brand').click({button:'right'});
+ assert.equal(await page.locator('.context-menu').count(),0);
+ await page.locator('aside').getByRole('button',{name:'orders',exact:true}).click({button:'right'});
+ await page.getByRole('menuitem',{name:'Import SQL / CSV',exact:true}).click();
+ const importer=page.getByRole('dialog',{name:'Import'});
+ await importer.locator('input[type=file]').setInputFiles({name:'sample.sql',mimeType:'text/plain',buffer:Buffer.from("UPDATE orders SET status='paid' WHERE id=1048;")});
+ await importer.getByLabel('I reviewed the import and target connection.').check();
+ await importer.getByRole('button',{name:'Run import',exact:true}).click();
+ await importer.getByText('Import completed. Refresh the table.').waitFor();
+ await importer.getByRole('button',{name:'Close',exact:true}).last().click();
  await page.getByRole('button',{name:'ER diagram',exact:true}).click();
  await page.getByText('Entity relationship diagram',{exact:true}).waitFor();
  assert.equal(await page.locator('.diagram-table').count(),4);
