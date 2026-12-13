@@ -61,7 +61,7 @@ function App(){
  const [tabMenu,setTabMenu]=useState<{x:number;y:number;id:string}|null>(null),[connectionMenu,setConnectionMenu]=useState<{x:number;y:number;id:string}|null>(null),[folderMenu,setFolderMenu]=useState<{x:number;y:number;id:string}|null>(null);
  const [folderDialog,setFolderDialog]=useState<{id?:string;name:string}|null>(null),[moveTarget,setMoveTarget]=useState<string|null>(null);
  const [exitWarning,setExitWarning]=useState<{changes:boolean;active:boolean;uncertain:boolean;connected:boolean;working?:boolean}|null>(null);
- const allowClose=useRef(false),closeChecking=useRef(false),closeSnapshot=useRef({busy:false,changes:false,active:false,uncertain:false,connected:false,data:()=>''});
+ const allowClose=useRef(false),closeChecking=useRef(false),closeSnapshot=useRef({busy:false,changes:false,active:false,uncertain:false,connected:false,data:():string=>''});
  const [serverTypes,setServerTypes]=useState<Record<string,string[]>>({});
  const [gridRange,setGridRange]=useState<{anchor:number[];end:number[]}|null>(null);
  const editHistory=useRef<Record<string,{undo:{row:(string|null)[];column:number;value:EditValue}[][];redo:{row:(string|null)[];column:number;value:EditValue}[][]}>>({});
