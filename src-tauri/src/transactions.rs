@@ -51,6 +51,16 @@ pub fn classify(sql:&str,engine:&str)->Kind{
   if !matches!(Parser::parse_sql(&MsSqlDialect{},sql),Ok(stmts) if stmts.len()==1){return Kind::Other}
  }
  let first=words.first().map(String::as_str).unwrap_or("");
+ // Some T-SQL commands can be interpreted as implicit aliases by a generic
+ // parser. Do not rely on its statement count alone. In protected T-SQL,
+ // reject additional unquoted DML/statement tokens, including ambiguous
+ // identifiers (quote those identifiers if they are legitimate).
+ if engine=="mssql"&&words.iter().skip(1).any(|w|matches!(w.as_str(),
+    "INSERT"|"UPDATE"|"DELETE"|"MERGE"|"CREATE"|"TRUNCATE"|"PRINT"|"DBCC"|
+    "DECLARE"|"EXEC"|"EXECUTE"|"IF"|"WHILE"|"THROW"|"RAISERROR"|"GOTO"|
+    "RETURN"|"SETUSER"|"SHUTDOWN"|"BACKUP"|"RESTORE"|"RECONFIGURE"|"KILL"
+ )){return Kind::Other}
+ if engine=="mssql" && first=="SELECT" && words.iter().skip(1).any(|w|w=="SET"){return Kind::Other}
  if words.iter().any(|w|matches!(w.as_str(),"COMMIT"|"ROLLBACK"|"SAVEPOINT"|"BEGIN"|"EXEC"|"EXECUTE"|"CALL"|"OUTFILE"|"DUMPFILE"|"OPENROWSET"|"OPENQUERY"|"ALTER"|"DROP"|"TRUNCATE"|"GRANT"|"REVOKE"|"USE"|"ATTACH"|"DETACH"|"VACUUM"|"WAITFOR")){return Kind::Other}
  match first{
   "SELECT" if !words.iter().any(|w|w=="INTO"||w=="UPDATE"||w=="LOCK")=>Kind::Read,
@@ -75,5 +85,12 @@ pub fn raw_control(sql:&str)->bool{
   assert_eq!(classify("SELECT 1 DROP TABLE sample","mssql"),Kind::Other);
   assert_eq!(classify("SELECT 1 DELETE FROM sample","mssql"),Kind::Other);
   assert_eq!(classify("UPDATE sample SET id=2 UPDATE sample SET id=3","mssql"),Kind::Other);
+  assert_eq!(classify("SELECT 1 INSERT INTO sample VALUES (2)","mssql"),Kind::Other);
+  assert_eq!(classify("SELECT 1 PRINT 'hello'","mssql"),Kind::Other);
+  assert_eq!(classify("SELECT 1 SET IMPLICIT_TRANSACTIONS ON","mssql"),Kind::Other);
+  assert_eq!(classify("SELECT [DELETE] FROM [sample]","mssql"),Kind::Read);
+  assert_eq!(classify("UPDATE [sample] SET [id]=2 WHERE [id]=1","mssql"),Kind::Write("UPDATE".into()));
+  assert_eq!(classify("INSERT INTO [sample] ([id]) VALUES (2)","mssql"),Kind::Write("INSERT".into()));
+  assert_eq!(classify("DELETE FROM [sample] WHERE [id]=2","mssql"),Kind::Write("DELETE".into()));
  }
 }

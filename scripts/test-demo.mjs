@@ -1,8 +1,9 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({headless:true});
+let page;
 try{
- const page=await browser.newPage({viewport:{width:1280,height:800}});
+ page=await browser.newPage({viewport:{width:1280,height:800}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:4173',{waitUntil:'networkidle'});
  await page.getByText('DEMO · Sample data',{exact:true}).waitFor();
@@ -27,11 +28,12 @@ try{
  const designer=page.getByRole('dialog',{name:'Schema designer'});
  await designer.waitFor();
  await designer.locator('nav').getByRole('button',{name:'Create index',exact:true}).click();
- await designer.getByLabel('Table',{exact:true}).selectOption(JSON.stringify(['','orders']));
+ await designer.getByRole('combobox',{name:'Table',exact:true}).selectOption(JSON.stringify(['','orders']));
  await designer.getByLabel('Name',{exact:true}).fill('idx_demo_status');
- await designer.getByLabel('status',{exact:true}).check();
+ await designer.getByRole('checkbox',{name:'status',exact:true}).check();
  await designer.getByRole('button',{name:'Add to plan',exact:true}).click();
- await designer.getByRole('button',{name:'Review changes',exact:true}).last().click();
+ await designer.getByText('Added to plan.',{exact:true}).waitFor();
+ await designer.locator('.schema-footer').getByRole('button',{name:'Review changes',exact:true}).click();
  await designer.getByLabel('I reviewed the SQL and have a backup or accept the risk.').check();
  await designer.getByLabel('Confirm connection name').fill('Sample shop');
  await designer.getByRole('button',{name:'Apply changes',exact:true}).click();
@@ -67,4 +69,10 @@ try{
  await settings.getByRole('button',{name:'Cancel',exact:true}).click();
  await page.waitForFunction(()=>!document.querySelector('.shell > main').inert);
  assert.deepEqual(errors,[]);
+}catch(error){
+ if(page){
+  console.error('Browser state at failure:',(await page.locator('body').innerText().catch(()=>'' )).slice(0,6000));
+  await page.screenshot({path:'browser-failure.png',fullPage:true}).catch(()=>{});
+ }
+ throw error;
 }finally{await browser.close()}

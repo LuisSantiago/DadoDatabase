@@ -3,8 +3,9 @@ import {mkdir} from 'node:fs/promises';
 const dir='docs/screenshots';
 await mkdir(dir,{recursive:true});
 const browser=await chromium.launch({headless:true});
+let page;
 try{
- const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+ page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
  const pageErrors=[];
  page.on('pageerror',error=>{pageErrors.push(error);console.error('Browser error:',error.stack||error.message)});
  await page.addInitScript(()=>{
@@ -22,7 +23,7 @@ try{
    if(cmd==='transaction_status')return {demo:{state:'none',startedAt:null,count:0,pending:[],events:[]}};
    if(cmd==='reconnect'){window.__demoReconnectCalls++;connectionState='connected';return null;}
    if(cmd==='disconnect'){connectionState='disconnected';return null;}
-   if(cmd==='plugin:app|version')return '0.5.0';
+   if(cmd==='plugin:app|version')return '0.7.0';
    if(cmd==='run_query'){
     const sql=args.sql.toLowerCase();
     if(sql.includes('information_schema.tables'))return result(['table_schema','table_name'],Object.keys(fields).map(n=>['public',n]));
@@ -70,14 +71,21 @@ try{
  const designer=page.getByRole('dialog',{name:'Schema designer'});
  await designer.waitFor();
  await designer.locator('nav').getByRole('button',{name:'Create index',exact:true}).click();
- await designer.getByLabel('Table',{exact:true}).selectOption(JSON.stringify(['public','orders']));
+ await designer.getByRole('combobox',{name:'Table',exact:true}).selectOption(JSON.stringify(['public','orders']));
  await designer.getByLabel('Name',{exact:true}).fill('idx_orders_status');
- await designer.getByLabel('status',{exact:true}).check();
+ await designer.getByRole('checkbox',{name:'status',exact:true}).check();
  await designer.getByRole('button',{name:'Add to plan',exact:true}).click();
+ await designer.getByText('Added to plan.',{exact:true}).waitFor();
  await page.screenshot({path:dir+'/schema-designer.png'});
  await designer.getByRole('button',{name:'Close',exact:true}).click();
  await page.getByRole('button',{name:'Transactions',exact:true}).click();
  await page.getByRole('dialog',{name:'Transactions'}).waitFor();
  await page.screenshot({path:dir+'/transactions.png'});
  if(pageErrors.length)throw Error('Browser errors: '+pageErrors.map(e=>e.message).join('; '));
+}catch(error){
+ if(page){
+  console.error('Browser state at failure:',(await page.locator('body').innerText().catch(()=>'' )).slice(0,6000));
+  await page.screenshot({path:'browser-failure.png',fullPage:true}).catch(()=>{});
+ }
+ throw error;
 }finally{await browser.close()}

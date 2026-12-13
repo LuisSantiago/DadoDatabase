@@ -27,6 +27,13 @@ jobs:
           npm run dev > /tmp/dadodatabase-vite.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:1420 >/dev/null && break; sleep 1; done
           node scripts/capture-screenshots.mjs
+      - name: Upload browser failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-browser-failure
+          path: browser-failure.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: interface-screenshots
