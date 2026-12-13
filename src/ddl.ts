@@ -1,7 +1,7 @@
 import {type Engine,type TableRef,qualified,quote,literal} from './schema.ts';
 export type ColumnDraft={name:string;type:string;nullable:boolean;primary:boolean;unique:boolean;identity:boolean;defaultKind:'none'|'null'|'text'|'number'|'now';defaultValue:string};
 export type DdlStep={sql:string;warning?:string};
-export type Action='createTable'|'renameTable'|'dropTable'|'truncate'|'copyTable'|'addColumn'|'renameColumn'|'dropColumn'|'alterType'|'alterNull'|'setDefault'|'dropDefault'|'createIndex'|'dropIndex'|'addPrimary'|'dropPrimary'|'addUnique'|'addCheck'|'dropConstraint'|'addForeign'|'dropForeign'|'createSchema'|'dropSchema'|'createDatabase'|'dropDatabase'|'createView'|'dropView'|'createSequence'|'dropSequence'|'advanced';
+export type Action='createTable'|'renameTable'|'dropTable'|'truncate'|'copyTable'|'addColumn'|'renameColumn'|'dropColumn'|'alterType'|'alterNull'|'setDefault'|'dropDefault'|'createIndex'|'dropIndex'|'addPrimary'|'dropPrimary'|'addUnique'|'addCheck'|'dropConstraint'|'addForeign'|'dropForeign'|'createSchema'|'dropSchema'|'createDatabase'|'alterDatabase'|'dropDatabase'|'renameSchema'|'createView'|'dropView'|'createSequence'|'dropSequence'|'advanced';
 export type InlineForeign={name:string;columns:string[];target:TableRef;targetColumns:string[];onDelete:string;onUpdate:string};
 export type Draft={inlineForeign?:InlineForeign[];action:Action;table:TableRef;name:string;column:string;columns:string[];definition:ColumnDraft;newColumns:ColumnDraft[];target:TableRef;targetColumns:string[];unique:boolean;method:string;onDelete:string;onUpdate:string;expression:string;sql:string};
 export const newColumn=():ColumnDraft=>({name:'',type:'INTEGER',nullable:true,primary:false,unique:false,identity:false,defaultKind:'none',defaultValue:''});
@@ -40,12 +40,14 @@ function colSql(c:ColumnDraft,e:Engine,inlinePk=false){
  if(c.primary&&inlinePk)s+=' PRIMARY KEY';
  return s;
 }
-export const actions:Record<Action,string>={createTable:'Create table',renameTable:'Rename table',dropTable:'Drop table',truncate:'Clear all rows',copyTable:'Copy table',addColumn:'Add column',renameColumn:'Rename column',dropColumn:'Drop column',alterType:'Change column type',alterNull:'Change NULL / NOT NULL',setDefault:'Set default',dropDefault:'Drop default',createIndex:'Create index',dropIndex:'Drop index',addPrimary:'Add primary key',dropPrimary:'Drop primary key',addUnique:'Add unique constraint',addCheck:'Add CHECK constraint',dropConstraint:'Drop constraint',addForeign:'Create foreign key',dropForeign:'Drop foreign key',createSchema:'Create schema',dropSchema:'Drop schema',createDatabase:'Create database',dropDatabase:'Drop database',createView:'Create view',dropView:'Drop view',createSequence:'Create sequence',dropSequence:'Drop sequence',advanced:'Advanced SQL'};
+export const actions:Record<Action,string>={createTable:'Create table',renameTable:'Rename table',dropTable:'Drop table',truncate:'Clear all rows',copyTable:'Copy table',addColumn:'Add column',renameColumn:'Rename column',dropColumn:'Drop column',alterType:'Change column type',alterNull:'Change NULL / NOT NULL',setDefault:'Set default',dropDefault:'Drop default',createIndex:'Create index',dropIndex:'Drop index',addPrimary:'Add primary key',dropPrimary:'Drop primary key',addUnique:'Add unique constraint',addCheck:'Add CHECK constraint',dropConstraint:'Drop constraint',addForeign:'Create foreign key',dropForeign:'Drop foreign key',createSchema:'Create schema',dropSchema:'Drop schema',createDatabase:'Create database',alterDatabase:'Alter database defaults',renameSchema:'Rename schema',dropDatabase:'Drop database',createView:'Create view',dropView:'Drop view',createSequence:'Create sequence',dropSequence:'Drop sequence',advanced:'Advanced SQL'};
 const destructive='Potential irreversible data or dependency loss. Back up first.';
 const review='Review existing column defaults, collation, comments, generated values, identity and other attributes. Use Advanced SQL for attributes not represented here.';
 const rebuild='SQLite requires a reviewed table-rebuild migration for this operation. Export the existing DDL and preserve constraints, indexes, triggers and data. Use Advanced SQL.';
 export function supported(a:Action,e:Engine){
  if(e==='athena')return a==='advanced';
+ if(a==='alterDatabase')return e==='mysql'||e==='mariadb';
+ if(a==='renameSchema')return e==='postgres';
  if(e==='sqlite'&&['alterType','alterNull','setDefault','dropDefault','addPrimary','dropPrimary','addUnique','addCheck','dropConstraint','addForeign','dropForeign','createSchema','dropSchema','createDatabase','dropDatabase','createSequence','dropSequence'].includes(a))return false;
  if(mysql(e)&&['createSchema','dropSchema'].includes(a))return false; // schema = database
  if(e==='mysql'&&['createSequence','dropSequence'].includes(a))return false;
@@ -106,6 +108,8 @@ export function buildDDL(d:Draft,e:Engine):DdlStep[]{
  case 'dropForeign':return step(a()+(mysql(e)?'DROP FOREIGN KEY ':'DROP CONSTRAINT ')+n(),'This removes referential integrity enforcement.');
  case 'createSchema':return step('CREATE SCHEMA '+n());
  case 'dropSchema':return step('DROP SCHEMA '+n(),destructive+' No CASCADE is added.');
+ case 'alterDatabase':{if(!/^[A-Za-z0-9_]+$/.test(d.expression)||!d.sql||!/^[A-Za-z0-9_]+$/.test(d.sql))throw Error('Enter a valid character set and collation.');return step('ALTER DATABASE '+n()+' CHARACTER SET '+d.expression+' COLLATE '+d.sql,'Changes defaults for new objects, not existing column definitions.');}
+ case 'renameSchema':if(!d.expression.trim())throw Error('Enter the new schema name.');return step('ALTER SCHEMA '+n()+' RENAME TO '+quote(d.expression,e),'Existing qualified references may need updating.');
  case 'createDatabase':return step('CREATE DATABASE '+n(),'Requires database-administration privileges; use a separate administrative connection where required.');
  case 'dropDatabase':return step('DROP DATABASE '+n(),destructive+' Connect to a different database first.');
  case 'createView':ensure(/^\s*(SELECT|WITH)\b/i.test(d.expression),'Enter the SELECT query for the view.');return step('CREATE VIEW '+obj()+' AS '+d.expression,'Review the raw SELECT definition.');

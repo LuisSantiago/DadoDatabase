@@ -67,7 +67,8 @@ impl Session {
                 Driver::Postgres(PgConnection::connect_with(&opts).await.map_err(err)?)
             },
             "mysql"|"mariadb"=>{
-                let opts=MySqlConnectOptions::new().host(host).port(port).username(&p.user).password(&s.password).database(&p.database).ssl_mode(if p.tls{MySqlSslMode::VerifyIdentity}else{MySqlSslMode::Disabled});
+                let mut opts=MySqlConnectOptions::new().host(host).port(port).username(&p.user).password(&s.password).ssl_mode(if p.tls{MySqlSslMode::VerifyIdentity}else{MySqlSslMode::Disabled});
+                if !p.database.trim().is_empty(){opts=opts.database(&p.database);}
                 Driver::Mysql(MySqlConnection::connect_with(&opts).await.map_err(err)?)
             },
             "mssql"=>{
@@ -147,5 +148,24 @@ mod tests {
         assert_eq!(r.rows,vec![vec![Some("42".into()),Some("hello".into())],vec![Some("43".into()),None]]);
         assert!(run(p,Secrets::default(),"DELETE FROM example".into()).await.is_err());
         let _=std::fs::remove_file(path);
+    }
+
+    #[tokio::test]
+    async fn mariadb_catalog_integration() {
+        if std::env::var("DADO_MARIADB_TEST").ok().as_deref()!=Some("1"){return;}
+        let p=Profile{id:"maria".into(),name:"maria".into(),engine:"mariadb".into(),host:"127.0.0.1".into(),port:3307,database:String::new(),user:"dado".into(),tls:false,read_only:false,ssh:None,allow_schema_changes:false,production:false,aws:None};
+        let secrets=Secrets{password:"dado-ci-fixture".into(),ssh_password:String::new()};
+        let mut conn=Session::connect(&p,&secrets).await.unwrap();
+        let dbs=conn.query("SELECT CAST(SCHEMA_NAME AS CHAR CHARACTER SET utf8mb4) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='sample'",100).await.unwrap();
+        assert_eq!(dbs.rows[0][0].as_deref(),Some("sample"));
+        let tables=conn.query("SELECT CAST(TABLE_SCHEMA AS CHAR CHARACTER SET utf8mb4), CAST(TABLE_NAME AS CHAR CHARACTER SET utf8mb4) FROM information_schema.TABLES WHERE TABLE_SCHEMA='sample' ORDER BY TABLE_NAME",100).await.unwrap();
+        assert!(tables.rows.iter().any(|r|r[0].as_deref()==Some("sample")&&r[1].as_deref()==Some("customers")));
+        let source=include_str!("../../src/schema.ts");
+        let line=source.lines().find(|l|l.contains("SELECT CAST(c.TABLE_SCHEMA AS CHAR CHARACTER SET utf8mb4)")).unwrap().trim();
+        let sql=line.trim_start_matches('"').trim_end_matches(',').trim_end_matches('"');
+        let metadata=conn.query(sql,1000).await.unwrap();
+        assert!(metadata.rows.iter().any(|r|r[0].as_deref()==Some("sample")&&r[1].as_deref()==Some("customers")&&r[2].as_deref()==Some("id")&&r[6].as_deref()==Some("1")));
+        let rows=conn.query("SHOW FULL COLUMNS FROM sample.customers",100).await.unwrap();
+        assert!(!rows.rows.is_empty());
     }
 }
