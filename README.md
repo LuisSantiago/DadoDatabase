@@ -117,6 +117,13 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 
 ## Changelog
 
+### 0.9.1 — Workspace refinement
+
+- Unified native type picker; PostgreSQL arrays and additional built-in types, MySQL/MariaDB ENUM and SET definitions.
+- Native SQLite file chooser, explicit connection buttons, resizable navigator, connected tab styling and column markers.
+- Inline inserts/duplicates, basic inline structure edits and a cell inspector, command palette, density and export actions.
+- Reduced nested vertical scrolling and expanded English/Spanish UI labels.
+
 ### 0.9.0 — Desktop workspace
 
 - Connection-colored tabs and hierarchical database navigator with expandable table columns and foreign keys.

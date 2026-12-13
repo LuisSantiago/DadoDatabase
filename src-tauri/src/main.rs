@@ -165,7 +165,7 @@ fn main(){
     let _=std::fs::remove_file(startup_path());
     startup_log("Starting DadoDatabase");
     std::panic::set_hook(Box::new(|info|{if let Some(loc)=info.location(){startup_log(&format!("Panic at {}:{}",loc.file(),loc.line()));}else{startup_log("Panic");}}));
-    let builder=tauri::Builder::default().manage(sessions::Sessions::new()).plugin(tauri_plugin_process::init()).plugin(tauri_plugin_opener::init());
+    let builder=tauri::Builder::default().manage(sessions::Sessions::new()).plugin(tauri_plugin_process::init()).plugin(tauri_plugin_opener::init()).plugin(tauri_plugin_dialog::init());
     // Unsigned development/CI builds must not initialize an unconfigured updater plugin.
     let builder=if option_env!("VITE_UPDATE_CHANNEL")==Some("true"){builder.plugin(tauri_plugin_updater::Builder::new().build())}else{builder};
     let result=builder.setup(|app|{

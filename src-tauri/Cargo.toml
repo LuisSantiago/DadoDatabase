@@ -1,6 +1,6 @@
 [package]
 name = "dabase"
-version = "0.9.0"
+version = "0.9.1"
 edition = "2021"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -25,3 +25,5 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-opener = "2"
+
+tauri-plugin-dialog = "2"

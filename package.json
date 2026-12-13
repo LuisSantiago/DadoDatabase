@@ -1,6 +1,6 @@
 {
   "name": "dadodatabase",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,7 +21,8 @@
     "@tauri-apps/plugin-process": "^2.0.0",
     "@tauri-apps/plugin-opener": "^2.0.0",
     "sql.js": "^1.13.0",
-    "sql-formatter": "^15.0.0"
+    "sql-formatter": "^15.0.0",
+    "@tauri-apps/plugin-dialog": "^2.0.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
