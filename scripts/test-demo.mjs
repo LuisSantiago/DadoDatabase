@@ -122,6 +122,36 @@ try{
  await tools.getByRole('button',{name:'Save',exact:true}).click();
  await newRow.waitFor({state:'hidden'});await page.getByRole('cell',{name:'new row',exact:true}).waitFor();assert.equal(await countRows(),'1');
  const tableOps=page.getByRole('toolbar',{name:'Table operations'});for(const name of ['Create table','Rename table','Copy table','Empty table','Drop table'])await tableOps.getByRole('button',{name,exact:true}).waitFor();
+ // The tab menu must preserve pinned tabs when closing others.
+ await page.locator('.tabs > button').click();
+ const pinned=page.locator('.tabs .tab.on');await pinned.click({button:'right'});
+ await page.getByRole('menuitem',{name:'Pin tab',exact:true}).click();
+ await page.locator('.tabs .tab.pinned').waitFor();
+ await page.locator('.tabs > button').click();
+ await page.locator('.tabs .tab.on').click({button:'right'});
+ await page.getByRole('menuitem',{name:'Close other tabs',exact:true}).click();
+ assert.equal(await page.locator('.tabs .tab').count(),2);
+ // Folder creation and moving the sample connection are safe in the browser demo.
+ await page.locator('aside').getByRole('button',{name:'New folder',exact:true}).click();
+ const folder=page.getByRole('dialog',{name:'New folder',exact:true});
+ await folder.getByLabel('Name',{exact:true}).fill('Test folder');
+ await folder.getByRole('button',{name:'Save',exact:true}).click();
+ await page.locator('aside .connection-name').filter({hasText:'Sample shop'}).click({button:'right'});
+ await page.getByRole('menuitem',{name:'Move to folder',exact:true}).click();
+ await page.getByRole('dialog',{name:'Move to folder',exact:true}).getByRole('button',{name:'Test folder',exact:true}).click();
+ const group=page.locator('.connection-folder').filter({hasText:'Test folder'});
+ await group.locator('.connection-name').waitFor();
+ await group.locator('.folder-toggle').click();
+ assert.equal(await group.locator('.connection-name').count(),0);
+ await group.locator('.folder-toggle').click();
+ await group.locator('.connection-name').waitFor();
+ // Browser fallback produces a downloadable JSON file, without native filesystem privileges.
+ await page.locator('header').getByRole('button',{name:'Settings',exact:true}).click();
+ const configSettings=page.getByRole('dialog',{name:'Settings',exact:true});
+ const downloaded=page.waitForEvent('download');
+ await configSettings.getByRole('button',{name:'Export configuration',exact:true}).click();
+ assert.equal((await downloaded).suggestedFilename(),'dadodatabase-config.json');
+ await configSettings.getByRole('button',{name:'Cancel',exact:true}).click();
  assert.deepEqual(errors,[]);
 }catch(error){
  if(page){

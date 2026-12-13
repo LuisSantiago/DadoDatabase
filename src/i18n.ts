@@ -15,6 +15,11 @@ export const languages={
 } as const;
 export type Language=keyof typeof languages;
 const en:Record<string,string>={
+  "Copiar nombre de columna":"Copy column name",
+  "Orden ascendente":"Sort ascending",
+  "Orden descendente":"Sort descending",
+  "Filtrar columna":"Filter column",
+  "Exporta la configuración guardada sin contraseñas ni historial SQL.":"Export saved configuration without passwords or SQL history.",
   "Fijar pestaña":"Pin tab",
   "Desfijar pestaña":"Unpin tab",
   "Cerrar a la derecha":"Close tabs to the right",
