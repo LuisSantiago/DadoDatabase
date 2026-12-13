@@ -21,6 +21,10 @@ try{
  await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
  await page.getByRole('button',{name:'orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
+ assert.equal(await page.locator('aside .connection > button').first().getAttribute('class').then(v=>v.includes('connect-toggle')),true);
+ assert.equal(await page.locator('.results thead .mark-pk').count()>0,true);
+ await page.locator('.table-tools').getByRole('button',{name:'Row',exact:true}).count().then(async n=>{if(n){await page.locator('.table-tools').getByRole('button',{name:'Row',exact:true}).click();await page.locator('.insert-inline').waitFor();await page.locator('.table-tools').getByRole('button',{name:'Discard changes',exact:true}).click();}});
+
  const paid=page.getByRole('row').filter({has:page.getByRole('cell',{name:'1048',exact:true})}).getByRole('cell',{name:'paid',exact:true});
  await paid.dblclick();
  await page.getByRole('textbox',{name:'Edit cell'}).fill('reviewed');

@@ -85,7 +85,7 @@ export function expression(v:EditValue,e:Engine){
 }
 export function updateSql(t:TableRef,cols:ColumnInfo[],names:string[],row:Cell[],column:string,value:EditValue,e:Engine){
  const c=cols.find(x=>x.name===column);if(!c)throw Error('Columna no encontrada en el esquema.');
- if(c.pk>0)throw Error('No se editan claves primarias desde la cuadrícula.');
+ if(c.pk>0||c.generated||c.identity)throw Error('No se editan claves primarias ni columnas generadas o de identidad desde la cuadrícula.');
  if(value.kind==='null'&&!c.nullable)throw Error('La columna no admite NULL.');
  return 'UPDATE '+qualified(t,e)+' SET '+quote(column,e)+' = '+expression(value,e)+' WHERE '+predicate(cols,names,row,e)+';';
 }

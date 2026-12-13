@@ -15,6 +15,8 @@ export const languages={
 } as const;
 export type Language=keyof typeof languages;
 const en:Record<string,string>={
+  "Estadísticas":"Statistics",
+  "Sesiones activas":"Active sessions",
   "Conectar":"Connect",
   "Tipo de columna":"Column type",
   "Definición del tipo":"Type definition",
