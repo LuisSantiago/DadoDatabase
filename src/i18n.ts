@@ -15,6 +15,7 @@ export const languages={
 } as const;
 export type Language=keyof typeof languages;
 const en:Record<string,string>={
+  "Tipos del servidor":"Server types",
   "Deshacer":"Undo",
   "Rehacer":"Redo",
   "Editar celda":"Edit cell",

@@ -50,12 +50,19 @@ jobs:
           docker run -d --name dado-mariadb -p 127.0.0.1:3307:3306 -e MARIADB_ROOT_PASSWORD=dado-ci-root -e MARIADB_DATABASE=sample -e MARIADB_USER=dado -e MARIADB_PASSWORD=dado-ci-fixture mariadb:11.4
           for i in {1..60}; do if docker exec dado-mariadb mariadb -h127.0.0.1 -udado -pdado-ci-fixture sample -e "SELECT 1" >/dev/null 2>&1; then break; fi; sleep 2; done
           docker exec dado-mariadb mariadb -uroot -pdado-ci-root -e "CREATE TABLE sample.customers(id INT PRIMARY KEY, name VARCHAR(100)); INSERT INTO sample.customers VALUES(1,'Example');"
+      - name: Start disposable PostgreSQL fixture
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name dado-postgres -p 127.0.0.1:5433:5432 -e POSTGRES_DB=sample -e POSTGRES_USER=dado -e POSTGRES_PASSWORD=dado-ci-fixture postgres:17
+          for i in {1..60}; do if docker exec dado-postgres pg_isready -h 127.0.0.1 -U dado -d sample >/dev/null 2>&1; then break; fi; sleep 2; done
+          docker exec dado-postgres pg_isready -h 127.0.0.1 -U dado -d sample
       - run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
         env:
           DADO_MARIADB_TEST: ${{ runner.os == 'Linux' && '1' || '0' }}
+          DADO_POSTGRES_TEST: ${{ runner.os == 'Linux' && '1' || '0' }}
       - name: Remove disposable MariaDB fixture
         if: always() && runner.os == 'Linux'
-        run: docker rm -f dado-mariadb || true
+        run: docker rm -f dado-mariadb dado-postgres || true
       - run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       - name: Package portable Windows ZIP
         if: runner.os == 'Windows'

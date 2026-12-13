@@ -37,7 +37,7 @@ try{
   }};
  });
  await page.goto('http://127.0.0.1:1420',{waitUntil:'networkidle'});
- await page.getByRole('button',{name:'Demo workspace'}).click();
+ await page.locator('aside .connection-name').filter({hasText:'Demo workspace'}).click();
  await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
  await page.getByRole('button',{name:'public.orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();

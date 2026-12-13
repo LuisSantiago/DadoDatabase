@@ -55,6 +55,12 @@ try{
  await page.locator('aside').getByRole('button',{name:'Schema designer',exact:true}).click();
  const designer=page.getByRole('region',{name:'Schema designer'});
  await designer.waitFor();
+ await designer.locator('nav').getByRole('button',{name:'Create table',exact:true}).click();
+ const typePicker=designer.getByRole('combobox',{name:'Data type 1',exact:true});
+ await typePicker.waitFor();
+ assert.ok(await typePicker.locator('option').count()>=10);
+ await typePicker.selectOption('TEXT');
+ assert.equal(await typePicker.inputValue(),'TEXT');
  await designer.locator('nav').getByRole('button',{name:'Create index',exact:true}).click();
  await designer.getByRole('combobox',{name:'Table',exact:true}).selectOption(JSON.stringify(['','orders']));
  await designer.getByLabel('Name',{exact:true}).fill('idx_demo_status');
@@ -96,6 +102,13 @@ try{
  assert.equal(await page.locator('.shell > aside').evaluate(el=>el.scrollTop),before);
  await settings.getByRole('button',{name:'Cancel',exact:true}).click();
  await page.waitForFunction(()=>!document.querySelector('.shell > main').inert);
+ await page.setViewportSize({width:900,height:600});
+ await page.locator('header').getByRole('button',{name:'Settings',exact:true}).click();
+ await settings.waitFor();
+ await settings.getByRole('button',{name:'Privacy',exact:true}).click();
+ const scroll=await settings.locator('.settings-content').evaluate(el=>{el.scrollTop=el.scrollHeight;return {bottom:el.scrollHeight-el.clientHeight-el.scrollTop,client:el.clientHeight}});
+ assert.ok(scroll.client>100&&scroll.bottom<=2,'Settings scroll must reach the bottom');
+ await settings.getByRole('button',{name:'Cancel',exact:true}).click();
  assert.deepEqual(errors,[]);
 }catch(error){
  if(page){
