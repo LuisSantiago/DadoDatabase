@@ -18,7 +18,7 @@ try{
  });
  assert.equal(data.result.rows[0][0],'4');assert.equal(data.joined.rows[0][0],'Alex Rivera');assert.equal(data.rejected,true);
  await page.getByRole('button',{name:'Sample shop'}).click();
- await page.getByRole('button',{name:'Tables',exact:true}).first().click();
+ await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
  await page.getByRole('button',{name:'orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
  await page.getByRole('cell',{name:'1048',exact:true}).click({button:'right'});
