@@ -7,7 +7,7 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:4173',{waitUntil:'networkidle'});
  await page.getByText('DEMO · Sample data',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Sample shop'}).waitFor();
+ await page.locator('aside .connection-name').filter({hasText:'Sample shop'}).waitFor();
  const data=await page.evaluate(async()=>{
   const bridge=window.__TAURI_INTERNALS__;
   const ws=JSON.parse(await bridge.invoke('load_workspace'));
@@ -17,13 +17,13 @@ try{
   return {result,joined,rejected};
  });
  assert.equal(data.result.rows[0][0],'4');assert.equal(data.joined.rows[0][0],'Alex Rivera');assert.equal(data.rejected,true);
- await page.getByRole('button',{name:'Sample shop'}).click();
+ await page.locator('aside .connection-name').filter({hasText:'Sample shop'}).click();
  await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
  await page.getByRole('button',{name:'orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
  assert.equal(await page.locator('aside .connection > button').first().getAttribute('class').then(v=>v.includes('connect-toggle')),true);
  assert.equal(await page.locator('.results thead .mark-pk').count()>0,true);
- await page.locator('.table-tools').getByRole('button',{name:'Row',exact:true}).count().then(async n=>{if(n){await page.locator('.table-tools').getByRole('button',{name:'Row',exact:true}).click();await page.locator('.insert-inline').waitFor();await page.locator('.table-tools').getByRole('button',{name:'Discard changes',exact:true}).click();}});
+ await page.locator('.table-tools').getByRole('button',{name:'Row',exact:true}).click();await page.locator('.insert-inline').waitFor();await page.locator('.table-tools').getByRole('button',{name:'Discard changes',exact:true}).click();await page.locator('.insert-inline').waitFor({state:'hidden'});
 
  const paid=page.getByRole('row').filter({has:page.getByRole('cell',{name:'1048',exact:true})}).getByRole('cell',{name:'paid',exact:true});
  await paid.dblclick();

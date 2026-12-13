@@ -45,3 +45,5 @@ html,body,#root{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
 @media(max-width:1000px){.shell{grid-template-columns:min(var(--sidebar-width,270px),36vw) minmax(0,1fr)}.sidebar-resizer{left:calc(min(var(--sidebar-width,270px),36vw) - 5px)}.schema-layout{grid-template-columns:150px minmax(0,1fr)}.schema-form{padding:10px}.type-picker{grid-template-columns:1fr;min-width:110px}.connection-name>svg{display:none}}
 
 .results.structure{flex:1 1 0;min-height:0}.results.structure input{min-width:60px;width:100%;font-size:12px;padding:5px}.results.structure input[type=checkbox]{width:auto}.results.structure td:has(.type-picker){max-width:none}.tree-column .column-marks{flex-shrink:0}.tree-column .column-mark{font-size:8px}.sql-result-tabs details[open]{max-width:35vw;overflow:auto;max-height:120px}.cell-inspector textarea{width:100%;box-sizing:border-box}
+
+.results:focus{outline:none}.results td.cell-selected{box-shadow:inset 0 0 0 1px var(--accent);background:var(--hover)}.results td.cell-dirty.cell-selected{box-shadow:inset 0 0 0 1px var(--accent),inset 0 -2px #d9a64b}

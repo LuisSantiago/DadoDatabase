@@ -15,6 +15,10 @@ export const languages={
 } as const;
 export type Language=keyof typeof languages;
 const en:Record<string,string>={
+  "Deshacer":"Undo",
+  "Rehacer":"Redo",
+  "Editar celda":"Edit cell",
+  "La selección incluye celdas no editables.":"The selection includes non-editable cells.",
   "Estadísticas":"Statistics",
   "Sesiones activas":"Active sessions",
   "Conectar":"Connect",
