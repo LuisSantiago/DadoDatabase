@@ -23,6 +23,7 @@
         }
       ]
     },
-    "dialog:allow-open"
+    "dialog:allow-open",
+    "core:window:allow-close"
   ]
 }

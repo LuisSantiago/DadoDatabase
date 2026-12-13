@@ -117,6 +117,14 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 
 ## Changelog
 
+### 0.9.3 — Workspace organization and native exports
+
+- Pin and bulk-close tabs from their context menus, with protection for pinned tabs and staged changes.
+- Persistent collapsible connection folders, move connections and folder actions.
+- Native save dialogs for SQL, CSV, JSON, basic database/table exports, transaction history and configuration.
+- Configuration export excludes stored credentials, SQL history, favorites and query results; connection metadata remains sensitive.
+- Warn before closing connected sessions or losing pending work; never automatically commit transactions.
+
 ### 0.9.2 — Inline insertion and table operations
 
 - New rows are editable immediately, including empty tables and tables without a primary key; writes are staged until Save.

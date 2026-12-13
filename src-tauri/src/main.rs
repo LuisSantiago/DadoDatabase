@@ -8,6 +8,7 @@ mod feedback;
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, sqlite::{SqliteConnectOptions, SqliteConnection}};
 use tauri::Manager;
+use tauri_plugin_dialog::DialogExt;
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +41,19 @@ async fn store(app: &tauri::AppHandle) -> Result<SqliteConnection,String> {
     let mut conn = SqliteConnection::connect_with(&opts).await.map_err(err)?;
     sqlx::query("CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY, data TEXT NOT NULL)").execute(&mut conn).await.map_err(err)?;
     Ok(conn)
+}
+#[tauri::command]
+async fn save_export(app:tauri::AppHandle,name:String,extension:String,data:String)->Result<bool,String>{
+    if data.len()>64_000_000{return Err("Export exceeds 64 MB. Use native database backup tools.".into())}
+    if name.is_empty()||name.len()>240||name.chars().any(|c|c.is_control()||matches!(c,'/'|'\\'|':'|'*'|'?'|'"'|'<'|'>'|'|')){return Err("Invalid export filename".into())}
+    if !matches!(extension.as_str(),"csv"|"json"|"sql"|"txt"){return Err("Unsupported export format".into())}
+    tokio::task::spawn_blocking(move||{
+        let selected=app.dialog().file().set_file_name(name).add_filter(extension.to_uppercase(),&[extension.as_str()]).blocking_save_file();
+        let Some(file)=selected else{return Ok(false)};
+        let path=file.into_path().map_err(err)?;
+        std::fs::write(path,data.as_bytes()).map_err(err)?;
+        Ok(true)
+    }).await.map_err(err)?
 }
 #[tauri::command]
 async fn load_workspace(app: tauri::AppHandle) -> Result<Option<String>,String> {
@@ -175,6 +189,6 @@ fn main(){
             loop{interval.tick().await;handle.state::<sessions::Sessions>().reap().await;}
         });
         startup_log("Desktop setup completed");Ok(())
-    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,transaction_status,transaction_action,query_requires_confirmation,import_script,feedback::submit_feedback,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
+    }).invoke_handler(tauri::generate_handler![save_export,load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,transaction_status,transaction_action,query_requires_confirmation,import_script,feedback::submit_feedback,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
     if let Err(e)=result{startup_log(&format!("Startup failed: {e}"));eprintln!("DadoDatabase startup failed: {e}");std::process::exit(1);}
 }
