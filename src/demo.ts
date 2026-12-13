@@ -21,7 +21,7 @@ export async function installDemoBridge(){
  let workspace=JSON.stringify({profiles:[profile],favorites:[{id:'sample-query',profileId:'demo',name:'Orders and customers',sql:'SELECT o.id,c.name,o.total,o.status FROM orders o JOIN customers c ON c.id=o.customer_id ORDER BY o.id DESC;'}],history:[],theme:'dark',language:'en',checkUpdates:false,recoveredTabs:[{id:'sample-tab',profileId:'demo',title:'Sample query',sql:'SELECT * FROM orders ORDER BY id DESC;'}]});
  let status='disconnected',last=0,idle=120,cb=0,hasConnected=false;
  let tx:TransactionInfo=emptyTransaction();
- const event=(action:string)=>{tx.events.unshift({action,at:new Date().toISOString(),statements:tx.count});tx.events=tx.events.slice(0,50)};
+ const event=(action:string)=>{tx.events.unshift({action,at:new Date().toISOString(),statements:tx.count,sql:tx.pending.slice(0,20).map(p=>p.sql)});tx.events=tx.events.slice(0,50)};
  function end(action:string){event(action);tx={...emptyTransaction(),events:tx.events};}
  const callbacks=new Map<number,Function>();
  const expiry=()=>{if(tx.state!=='active'&&status==='connected'&&idle>0&&Date.now()-last>=idle*1000)status='idle'};

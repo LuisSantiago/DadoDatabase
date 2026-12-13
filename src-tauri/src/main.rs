@@ -4,6 +4,7 @@ mod tunnel;
 mod sessions;
 mod transactions;
 mod athena;
+mod feedback;
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, sqlite::{SqliteConnectOptions, SqliteConnection}};
 use tauri::Manager;
@@ -174,6 +175,6 @@ fn main(){
             loop{interval.tick().await;handle.state::<sessions::Sessions>().reap().await;}
         });
         startup_log("Desktop setup completed");Ok(())
-    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,transaction_status,transaction_action,query_requires_confirmation,import_script,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
+    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,transaction_status,transaction_action,query_requires_confirmation,import_script,feedback::submit_feedback,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
     if let Err(e)=result{startup_log(&format!("Startup failed: {e}"));eprintln!("DadoDatabase startup failed: {e}");std::process::exit(1);}
 }

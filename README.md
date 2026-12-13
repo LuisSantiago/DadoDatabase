@@ -117,6 +117,15 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 
 ## Changelog
 
+### 0.9.0 — Desktop workspace
+
+- Connection-colored tabs and hierarchical database navigator with expandable table columns and foreign keys.
+- Inline row editing with staged changes, save/discard and duplicate-row form.
+- SQL statement/script execution, independent result tabs, execution log, SQL file open/save and editor context menu.
+- Expanded native type selection, grid-based table creation and interactive draggable ER diagrams.
+- Configurable local transaction history with retention and optional SQL storage.
+- In-app feedback forms targeting the Dado TrailBase record API; server contract still requires verification.
+
 ### 0.8.1 — Scoped imports and explorer polish
 
 - Import runs in a separate session, targeting the selected MySQL/MariaDB database, PostgreSQL schema or Athena database.
