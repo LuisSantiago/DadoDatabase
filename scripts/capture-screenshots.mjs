@@ -38,7 +38,7 @@ try{
  });
  await page.goto('http://127.0.0.1:1420',{waitUntil:'networkidle'});
  await page.getByRole('button',{name:'Demo workspace'}).click();
- await page.getByRole('button',{name:'Tables',exact:true}).first().click();
+ await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
  await page.getByRole('button',{name:'public.orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
  await page.screenshot({path:dir+'/workspace.png'});
@@ -46,7 +46,7 @@ try{
  await page.getByText('Import connection URL',{exact:true}).waitFor();
  await page.screenshot({path:dir+'/connection.png'});
  await page.locator('.modal-head button').click();
- await page.getByRole('button',{name:'ER diagram',exact:true}).click();
+ await page.getByRole('button',{name:'Diagram',exact:true}).click();
  await page.getByText('Entity relationship diagram',{exact:true}).waitFor();
  await page.locator('.diagram-table').nth(3).waitFor();
  if(await page.locator('.diagram-table').count()!==4)throw Error('Expected four demo tables');

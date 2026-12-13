@@ -25,8 +25,14 @@ try{
  await paid.dblclick();
  await page.getByRole('textbox',{name:'Edit cell'}).fill('reviewed');
  await page.getByRole('textbox',{name:'Edit cell'}).press('Enter');
- await page.getByRole('button',{name:'Save',exact:true}).click();
+ const save=page.locator('.table-tools').getByRole('button',{name:'Save',exact:true});
+ await page.locator('.cell-dirty').filter({hasText:'reviewed'}).waitFor();
+ const readStatus=()=>page.evaluate(async()=>{const b=window.__TAURI_INTERNALS__;const ws=JSON.parse(await b.invoke('load_workspace'));const r=await b.invoke('run_query',{profile:ws.profiles[0],sql:'SELECT status FROM orders WHERE id=1048'});return r.rows[0][0]});
+ assert.equal(await readStatus(),'paid','Inline editing must not write before Save');
+ await save.click();
+ await page.waitForFunction(()=>!document.querySelector('.cell-dirty')&&document.querySelector('.table-tools button[aria-label="Save"]')?.disabled);
  await page.getByRole('cell',{name:'reviewed',exact:true}).waitFor();
+ assert.equal(await readStatus(),'reviewed','Save must persist the change in SQLite');
  await page.getByRole('cell',{name:'1048',exact:true}).click({button:'right'});
  await page.locator('.context-menu').getByRole('button',{name:'Copy value',exact:true}).waitFor();
  await page.locator('header .brand').click({button:'right'});
@@ -39,7 +45,7 @@ try{
  await importer.getByRole('button',{name:'Run import',exact:true}).click();
  await importer.getByText('Import completed. Refresh the table.').waitFor();
  await importer.getByRole('button',{name:'Close',exact:true}).last().click();
- await page.getByRole('button',{name:'ER diagram',exact:true}).click();
+ await page.getByRole('button',{name:'Diagram',exact:true}).click();
  await page.getByText('Entity relationship diagram',{exact:true}).waitFor();
  assert.equal(await page.locator('.diagram-table').count(),4);
  await page.locator('aside').getByRole('button',{name:'Schema designer',exact:true}).click();
@@ -76,7 +82,7 @@ try{
  assert.equal(result.rows[0][0],'paid');
  const committed=await page.evaluate(async()=>{const b=window.__TAURI_INTERNALS__;const ws=JSON.parse(await b.invoke('load_workspace'));const profile=ws.profiles[0];await b.invoke('transaction_action',{profile,action:'begin',confirmed:true});await b.invoke('run_query',{profile,sql:"UPDATE orders SET status='shipped' WHERE id=1048"});await b.invoke('transaction_action',{profile,action:'commit',confirmed:true});return b.invoke('run_query',{profile,sql:'SELECT status FROM orders WHERE id=1048'})});
  assert.equal(committed.rows[0][0],'shipped');
- await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.locator('header').getByRole('button',{name:'Settings',exact:true}).click();
  const settings=page.getByRole('dialog',{name:'Settings'});
  await settings.waitFor();
  assert.equal(await page.locator('.shell > main').evaluate(el=>el.inert),true);
