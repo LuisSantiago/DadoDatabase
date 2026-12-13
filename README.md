@@ -117,6 +117,13 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 
 ## Changelog
 
+### 0.9.4 — Pinned workspace and close safeguards
+
+- Preserve pinned table tabs on refresh and restore their descriptors on restart; connect/load only when selected.
+- Native save dialog for schema migration exports as well as result files, configuration and basic dumps.
+- Explicit warning when an operation is running, and do not close while it remains active.
+- Keep only one Windows build per branch running for subsequent pushes.
+
 ### 0.9.3 — Workspace organization and native exports
 
 - Pin and bulk-close tabs from their context menus, with protection for pinned tabs and staged changes.

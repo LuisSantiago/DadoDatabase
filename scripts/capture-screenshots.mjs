@@ -23,7 +23,7 @@ try{
    if(cmd==='transaction_status')return {demo:{state:'none',startedAt:null,count:0,pending:[],events:[]}};
    if(cmd==='reconnect'){window.__demoReconnectCalls++;connectionState='connected';return null;}
    if(cmd==='disconnect'){connectionState='disconnected';return null;}
-   if(cmd==='plugin:app|version')return '0.9.3';
+   if(cmd==='plugin:app|version')return '0.9.4';
    if(cmd==='run_query'){
     const sql=args.sql.toLowerCase();
     if(sql.includes('information_schema.schemata'))return result(['schema_name'],[['public']]);

@@ -32,7 +32,7 @@ export async function installDemoBridge(){
  invoke:async(cmd:string,args:Record<string,any>={})=>{
   switch(cmd){
    case 'load_workspace':return workspace;
-   case 'save_workspace':{const w=JSON.parse(String(args.data));workspace=JSON.stringify({...w,profiles:[profile],checkUpdates:false});return null;}
+   case 'save_workspace':{const w=JSON.parse(String(args.data));const folderId=w.profiles?.find((p:{id:string})=>p.id===profile.id)?.folderId;workspace=JSON.stringify({...w,profiles:[{...profile,folderId:typeof folderId==='string'&&w.folders?.some((f:{id:string})=>f.id===folderId)?folderId:undefined}],checkUpdates:false});return null;}
    case 'frontend_ready':return null;
    case 'set_idle_timeout':idle=Math.max(0,Math.min(86400,Number(args.seconds)||0));return null;
    case 'connection_status':expiry();return {demo:status};

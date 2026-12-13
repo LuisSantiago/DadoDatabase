@@ -122,6 +122,16 @@ try{
  await tools.getByRole('button',{name:'Save',exact:true}).click();
  await newRow.waitFor({state:'hidden'});await page.getByRole('cell',{name:'new row',exact:true}).waitFor();assert.equal(await countRows(),'1');
  const tableOps=page.getByRole('toolbar',{name:'Table operations'});for(const name of ['Create table','Rename table','Copy table','Empty table','Drop table'])await tableOps.getByRole('button',{name,exact:true}).waitFor();
+ // A pinned table remains pinned when refreshed and its descriptor is persisted.
+ const currentTable=page.locator('.tabs .tab.on');
+ await currentTable.click({button:'right'});
+ await page.getByRole('menuitem',{name:'Pin tab',exact:true}).click();
+ await page.locator('.table-tools').getByRole('button',{name:'Refresh',exact:true}).click();
+ await page.getByRole('cell',{name:'new row',exact:true}).waitFor();
+ assert.equal(await page.locator('.tabs .tab.on.pinned').count(),1);
+ await page.waitForFunction(async()=>{const ws=JSON.parse(await window.__TAURI_INTERNALS__.invoke('load_workspace'));return ws.recoveredTabs?.some(t=>t.pinned&&t.table?.name==='empty_insert_test')});
+ await page.locator('.tabs .tab.on').click({button:'right'});
+ await page.getByRole('menuitem',{name:'Unpin tab',exact:true}).click();
  // The tab menu must preserve pinned tabs when closing others.
  await page.locator('.tabs > button').click();
  const pinned=page.locator('.tabs .tab.on');await pinned.click({button:'right'});
