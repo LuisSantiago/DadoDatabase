@@ -34,7 +34,7 @@ The browser demo runs a disposable SQLite sample shop locally, with fictional da
   <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Linux" src="https://img.shields.io/badge/Linux-AppImage%20%2F%20DEB-E84823?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
-Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI and portable ZIP), macOS Apple Silicon and Intel, and Linux x64 are build targets. If no preview or stable release is available yet, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Windows portable ZIP and MSI are included in successful build artifacts; an unsigned prerelease is created once per version after the full build matrix passes. Smart App Control can block unsigned binaries; use the browser demo or an isolated VM.
+Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI and portable ZIP) is the only active build target during stabilization. macOS Apple Silicon and Intel and Linux x64 remain supported targets but their CI builds are temporarily disabled. If no preview or stable release is available yet, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Windows portable ZIP and MSI are included in successful build artifacts; an unsigned prerelease is created once per version after the full build matrix passes. Smart App Control can block unsigned binaries; use the browser demo or an isolated VM.
 
 ## A database client that stays out of your way
 
@@ -116,6 +116,12 @@ The source code is available under the [MIT license](LICENSE). Third-party depen
 Windows previews are currently unsigned. We are preparing an application to SignPath Foundation; no signing service or trusted publisher is claimed until acceptance and verification. See [code signing policy](docs/code-signing.md), [privacy policy](docs/privacy.md), and [license](LICENSE). Keep Windows security protections enabled.
 
 ## Changelog
+
+### 0.9.2 — Inline insertion and table operations
+
+- New rows are editable immediately, including empty tables and tables without a primary key; writes are staged until Save.
+- Table creation, rename, copy, empty, drop, import and export are grouped in one toolbar; destructive DDL remains reviewed.
+- Temporarily build Windows x64 only; macOS and Linux matrix entries are retained as comments.
 
 ### 0.9.1 — Workspace refinement
 

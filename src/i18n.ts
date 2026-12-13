@@ -15,6 +15,17 @@ export const languages={
 } as const;
 export type Language=keyof typeof languages;
 const en:Record<string,string>={
+  "Añadir fila":"Add row",
+  "Nueva fila pendiente":"Pending new row",
+  "Nueva fila":"New row",
+  "Modo de valor":"Value mode",
+  "Escribe directamente en las celdas. Guarda para insertar el registro.":"Type directly in the cells. Save to insert the record.",
+  "Operaciones de tabla":"Table operations",
+  "Crear tabla":"Create table",
+  "Renombrar tabla":"Rename table",
+  "Copiar tabla":"Copy table",
+  "Vaciar tabla":"Empty table",
+  "Eliminar tabla":"Drop table",
   "Tipos del servidor":"Server types",
   "Deshacer":"Undo",
   "Rehacer":"Redo",

@@ -23,7 +23,7 @@ try{
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
  assert.equal(await page.locator('aside .connection > button').first().getAttribute('class').then(v=>v.includes('connect-toggle')),true);
  assert.equal(await page.locator('.results thead .mark-pk').count()>0,true);
- await page.locator('.table-tools').getByRole('button',{name:'Row',exact:true}).click();await page.locator('.insert-inline').waitFor();await page.locator('.table-tools').getByRole('button',{name:'Discard changes',exact:true}).click();await page.locator('.insert-inline').waitFor({state:'hidden'});
+ await page.locator('.table-tools').getByRole('button',{name:'Add row',exact:true}).click();await page.locator('.insert-inline').waitFor();assert.equal(await page.locator('.insert-inline input:focus').count(),1);await page.locator('.insert-inline').getByRole('textbox',{name:'status',exact:true}).fill('not saved');await page.locator('.table-tools').getByRole('button',{name:'Discard changes',exact:true}).click();await page.locator('.insert-inline').waitFor({state:'hidden'});
 
  const paid=page.getByRole('row').filter({has:page.getByRole('cell',{name:'1048',exact:true})}).getByRole('cell',{name:'paid',exact:true});
  await paid.dblclick();
@@ -109,6 +109,19 @@ try{
  const scroll=await settings.locator('.settings-content').evaluate(el=>{el.scrollTop=el.scrollHeight;return {bottom:el.scrollHeight-el.clientHeight-el.scrollTop,client:el.clientHeight}});
  assert.ok(scroll.client>100&&scroll.bottom<=2,'Settings scroll must reach the bottom');
  await settings.getByRole('button',{name:'Cancel',exact:true}).click();
+ // The database returns zero rows and this table has no primary key.
+ await page.evaluate(async()=>{const b=window.__TAURI_INTERNALS__;const ws=JSON.parse(await b.invoke('load_workspace'));await b.invoke('run_query',{profile:ws.profiles[0],sql:'CREATE TABLE empty_insert_test (name TEXT NOT NULL, note TEXT)'});});
+ await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
+ await page.locator('aside').getByRole('button',{name:'empty_insert_test',exact:true}).click();
+ const tools=page.locator('.table-tools');
+ await tools.getByRole('button',{name:'Add row',exact:true}).click();
+ const newRow=page.locator('.insert-inline');await newRow.waitFor();
+ await newRow.getByRole('textbox',{name:'name',exact:true}).fill('new row');
+ const countRows=()=>page.evaluate(async()=>{const b=window.__TAURI_INTERNALS__;const ws=JSON.parse(await b.invoke('load_workspace'));const r=await b.invoke('run_query',{profile:ws.profiles[0],sql:'SELECT count(*) FROM empty_insert_test'});return r.rows[0][0]});
+ assert.equal(await countRows(),'0');
+ await tools.getByRole('button',{name:'Save',exact:true}).click();
+ await newRow.waitFor({state:'hidden'});await page.getByRole('cell',{name:'new row',exact:true}).waitFor();assert.equal(await countRows(),'1');
+ const tableOps=page.getByRole('toolbar',{name:'Table operations'});for(const name of ['Create table','Rename table','Copy table','Empty table','Drop table'])await tableOps.getByRole('button',{name,exact:true}).waitFor();
  assert.deepEqual(errors,[]);
 }catch(error){
  if(page){
