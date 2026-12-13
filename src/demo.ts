@@ -36,6 +36,7 @@ export async function installDemoBridge(){
    case 'frontend_ready':return null;
    case 'set_idle_timeout':idle=Math.max(0,Math.min(86400,Number(args.seconds)||0));return null;
    case 'connection_status':expiry();return {demo:status};
+   case 'query_requires_confirmation':return !/^\s*SELECT\b/i.test(String(args.sql||''))||String(args.sql||'').replace(/;\s*$/,'').includes(';');
    case 'transaction_status':return {demo:structuredClone(tx)};
    case 'transaction_action':{
     if(args.profile?.id!=='demo'||!args.confirmed)throw Error('Confirm the sample transaction.');

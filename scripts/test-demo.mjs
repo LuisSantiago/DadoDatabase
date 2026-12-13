@@ -25,7 +25,7 @@ try{
  await page.getByText('Entity relationship diagram',{exact:true}).waitFor();
  assert.equal(await page.locator('.diagram-table').count(),4);
  await page.locator('aside').getByRole('button',{name:'Schema designer',exact:true}).click();
- const designer=page.getByRole('dialog',{name:'Schema designer'});
+ const designer=page.getByRole('region',{name:'Schema designer'});
  await designer.waitFor();
  await designer.locator('nav').getByRole('button',{name:'Create index',exact:true}).click();
  await designer.getByRole('combobox',{name:'Table',exact:true}).selectOption(JSON.stringify(['','orders']));
@@ -35,7 +35,7 @@ try{
  await designer.getByText('Added to plan.',{exact:true}).waitFor();
  await designer.locator('.schema-footer').getByRole('button',{name:'Review changes',exact:true}).click();
  await designer.getByLabel('I reviewed the SQL and have a backup or accept the risk.').check();
- await designer.getByLabel('Confirm connection name').fill('Sample shop');
+
  await designer.getByRole('button',{name:'Apply changes',exact:true}).click();
  await designer.getByText('Changes applied. Reopen the designer for a fresh catalog.').waitFor();
  const verified=await page.evaluate(async()=>{const b=window.__TAURI_INTERNALS__;const ws=JSON.parse(await b.invoke('load_workspace'));return b.invoke('run_query',{profile:ws.profiles[0],sql:"SELECT name FROM sqlite_master WHERE type='index' AND name='idx_demo_status'"})});

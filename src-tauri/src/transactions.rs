@@ -64,7 +64,7 @@ pub fn classify(sql:&str,engine:&str)->Kind{
  if words.iter().any(|w|matches!(w.as_str(),"COMMIT"|"ROLLBACK"|"SAVEPOINT"|"BEGIN"|"EXEC"|"EXECUTE"|"CALL"|"OUTFILE"|"DUMPFILE"|"OPENROWSET"|"OPENQUERY"|"ALTER"|"DROP"|"TRUNCATE"|"GRANT"|"REVOKE"|"USE"|"ATTACH"|"DETACH"|"VACUUM"|"WAITFOR")){return Kind::Other}
  match first{
   "SELECT" if !words.iter().any(|w|w=="INTO"||w=="UPDATE"||w=="LOCK")=>Kind::Read,
-  "SHOW" if matches!(engine,"mysql"|"mariadb")&&words.get(1).map(String::as_str)==Some("CREATE")&&words.get(2).map(String::as_str)==Some("TABLE")=>Kind::Read,
+  "SHOW" if matches!(engine,"mysql"|"mariadb"|"athena")&&words.get(1).map(String::as_str)==Some("CREATE")&&words.get(2).map(String::as_str)==Some("TABLE")=>Kind::Read,
   "INSERT"|"UPDATE"|"DELETE" if !words.iter().any(|w|w=="RETURNING"&&engine=="mysql")=>Kind::Write(first.into()),
   _=>Kind::Other
  }

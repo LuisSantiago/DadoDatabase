@@ -15,3 +15,7 @@ Add operations to the review queue. Reorder or remove steps, inspect generated S
 The browser demo uses a disposable SQLite database with schema editing enabled. It cannot reach external databases. Reload to reset.
 
 The create-table form also supports multiple named foreign keys, including SQLite. Advanced SQL offers engine-specific starting templates for views, triggers, routines, users/roles, privileges, sequences and supported rename operations. Replace template object names and definitions before execution; the templates are not a full visual manager. Existing SQLite tables still require a manually reviewed rebuild for unsupported alterations. SQL Server catalog display retains common length and precision attributes. MySQL/MariaDB replacement definitions require a separate acknowledgement; primary-key column modifications use Advanced SQL.
+
+## 0.8.0 workspace
+
+The designer now lives in the main window. The explorer lists visible databases (MySQL/MariaDB), schemas in the connected database (PostgreSQL/SQL Server), SQLite main, or Athena catalog databases. Partial metadata is shown rather than discarded. Right-click a database, table or column for operations. The old visual DDL opt-in and typed-name confirmation are no longer required; read-only and managed transaction constraints still apply. Production prompts before applying changes. Athena uses advanced SQL templates, not relational ALTER/index/transaction features.

@@ -117,6 +117,14 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 
 ## Changelog
 
+### 0.8.0 — Database explorer
+
+- Main-window schema explorer with databases, schemas, tables and contextual operations.
+- MariaDB/MySQL catalog across accessible schemas, fallback column inspection and partial metadata reporting.
+- Amazon Athena connection via AWS CLI v2 and AWS profiles (requires local CLI).
+- Connection colors and confirmation-only production mode; no typed connection name.
+- Basic SQL dump and SQL/CSV import, context menus and browser menu suppression.
+
 ### 0.7.0 — Transaction workspace
 
 - Production connection mode requires explicit managed transactions for protected writes; advanced SQL and DDL are blocked in protected mode.

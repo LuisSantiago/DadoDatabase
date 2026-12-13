@@ -43,7 +43,7 @@ impl Sessions {
             let tx=r.tx.get(&id).cloned().unwrap_or_default();
             if tx.uncertain(){return Err("Transaction outcome uncertain. Verify the database and acknowledge it first.".into())}
             let managed=tx.active();
-            if transactions::raw_control(sql){return Err("Use the Transactions panel for BEGIN, COMMIT and ROLLBACK.".into())}
+            if managed&&transactions::raw_control(sql){return Err("Use the Transactions panel for BEGIN, COMMIT and ROLLBACK.".into())}
             if managed&&kind==Kind::Other{return Err("Protected mode accepts single SELECT/INSERT/UPDATE/DELETE statements and supported metadata only. DDL, batches and advanced SQL require a separate reviewed connection.".into())}
 
             if r.live.get(&id).map(|x|x.profile!=profile).unwrap_or(false){if managed{return Err("Profile changed during a transaction.".into())}r.live.remove(&id);r.states.remove(&id);}

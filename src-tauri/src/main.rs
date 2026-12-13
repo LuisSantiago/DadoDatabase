@@ -109,6 +109,8 @@ async fn reconnect(state:tauri::State<'_,sessions::Sessions>,profile:Profile,sec
 #[tauri::command]
 async fn disconnect(state:tauri::State<'_,sessions::Sessions>,id:String)->Result<(),String>{state.disconnect(&id).await}
 #[tauri::command]
+fn query_requires_confirmation(engine:String,sql:String)->bool{transactions::classify(&sql,&engine)!=transactions::Kind::Read}
+#[tauri::command]
 async fn transaction_status(state:tauri::State<'_,sessions::Sessions>)->Result<std::collections::HashMap<String,transactions::Info>,String>{Ok(state.transaction_status().await)}
 #[tauri::command]
 async fn transaction_action(state:tauri::State<'_,sessions::Sessions>,profile:Profile,secrets:Secrets,use_saved:bool,action:String,confirmed:bool,connect_timeout:u64,query_timeout:u64)->Result<transactions::Info,String>{
@@ -144,6 +146,6 @@ fn main(){
             loop{interval.tick().await;handle.state::<sessions::Sessions>().reap().await;}
         });
         startup_log("Desktop setup completed");Ok(())
-    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,transaction_status,transaction_action,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
+    }).invoke_handler(tauri::generate_handler![load_workspace,save_workspace,remember_secrets,forget_secrets,run_query,reconnect,disconnect,connection_status,transaction_status,transaction_action,query_requires_confirmation,set_idle_timeout,frontend_ready]).run(tauri::generate_context!());
     if let Err(e)=result{startup_log(&format!("Startup failed: {e}"));eprintln!("DadoDatabase startup failed: {e}");std::process::exit(1);}
 }

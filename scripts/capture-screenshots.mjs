@@ -23,10 +23,11 @@ try{
    if(cmd==='transaction_status')return {demo:{state:'none',startedAt:null,count:0,pending:[],events:[]}};
    if(cmd==='reconnect'){window.__demoReconnectCalls++;connectionState='connected';return null;}
    if(cmd==='disconnect'){connectionState='disconnected';return null;}
-   if(cmd==='plugin:app|version')return '0.7.0';
+   if(cmd==='plugin:app|version')return '0.8.0';
    if(cmd==='run_query'){
     const sql=args.sql.toLowerCase();
-    if(sql.includes('information_schema.tables'))return result(['table_schema','table_name'],Object.keys(fields).map(n=>['public',n]));
+    if(sql.includes('information_schema.schemata'))return result(['schema_name'],[['public']]);
+     if(sql.includes('information_schema.tables'))return result(['table_schema','table_name'],Object.keys(fields).map(n=>['public',n]));
     if(sql.includes('pg_attribute')&&sql.includes("k.contype='p'"))return result(['schema','table','column','type','nullable','default','pk'],catalog);
     if(sql.includes('pg_constraint')&&sql.includes("k.contype='f'"))return result(['schema','table','constraint','target_schema','target_table','column','target_column','ordinal'],relations);
     if(sql.includes('orders'))return result(['id','customer_id','total','status'],[['1048','42','125.00','paid'],['1047','56','89.90','paid'],['1046','18','210.00','pending'],['1045','92','49.50','paid']]);
@@ -68,7 +69,7 @@ try{
  await page.locator('footer .status-message').filter({hasText:'Connection restored.'}).waitFor();
  await page.locator('.connection-state.connected').waitFor();
  await page.locator('aside').getByRole('button',{name:'Schema designer',exact:true}).click();
- const designer=page.getByRole('dialog',{name:'Schema designer'});
+ const designer=page.getByRole('region',{name:'Schema designer'});
  await designer.waitFor();
  await designer.locator('nav').getByRole('button',{name:'Create index',exact:true}).click();
  await designer.getByRole('combobox',{name:'Table',exact:true}).selectOption(JSON.stringify(['public','orders']));
