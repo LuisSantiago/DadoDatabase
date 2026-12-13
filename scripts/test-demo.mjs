@@ -21,6 +21,12 @@ try{
  await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
  await page.getByRole('button',{name:'orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
+ const paid=page.getByRole('row').filter({has:page.getByRole('cell',{name:'1048',exact:true})}).getByRole('cell',{name:'paid',exact:true});
+ await paid.dblclick();
+ await page.getByRole('textbox',{name:'Edit cell'}).fill('reviewed');
+ await page.getByRole('textbox',{name:'Edit cell'}).press('Enter');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ await page.getByRole('cell',{name:'reviewed',exact:true}).waitFor();
  await page.getByRole('cell',{name:'1048',exact:true}).click({button:'right'});
  await page.locator('.context-menu').getByRole('button',{name:'Copy value',exact:true}).waitFor();
  await page.locator('header .brand').click({button:'right'});

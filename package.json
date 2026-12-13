@@ -20,7 +20,8 @@
     "@tauri-apps/plugin-updater": "^2.0.0",
     "@tauri-apps/plugin-process": "^2.0.0",
     "@tauri-apps/plugin-opener": "^2.0.0",
-    "sql.js": "^1.13.0"
+    "sql.js": "^1.13.0",
+    "sql-formatter": "^15.0.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
