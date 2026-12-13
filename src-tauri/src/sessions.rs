@@ -44,8 +44,8 @@ impl Sessions {
             if tx.uncertain(){return Err("Transaction outcome uncertain. Verify the database and acknowledge it first.".into())}
             let managed=tx.active();
             if transactions::raw_control(sql){return Err("Use the Transactions panel for BEGIN, COMMIT and ROLLBACK.".into())}
-            if (managed||profile.production)&&kind==Kind::Other{return Err("Protected mode accepts single SELECT/INSERT/UPDATE/DELETE statements and supported metadata only. DDL, batches and advanced SQL require a separate reviewed connection.".into())}
-            if profile.production&&!managed&&matches!(&kind,Kind::Write(_)){return Err("Production writes require an explicit transaction. Open Transactions and click Begin.".into())}
+            if managed&&kind==Kind::Other{return Err("Protected mode accepts single SELECT/INSERT/UPDATE/DELETE statements and supported metadata only. DDL, batches and advanced SQL require a separate reviewed connection.".into())}
+
             if r.live.get(&id).map(|x|x.profile!=profile).unwrap_or(false){if managed{return Err("Profile changed during a transaction.".into())}r.live.remove(&id);r.states.remove(&id);}
             if managed&&!r.live.contains_key(&id){r.tx.entry(id.clone()).or_default().lost();return Err("Transaction session lost. Verify server state.".into())}
             if !r.live.contains_key(&id)&&!auto&&r.states.contains_key(&id){return Err("Connection closed. Use Reconnect before running another query.".into());}
@@ -75,6 +75,7 @@ impl Sessions {
                 if !tx.uncertain(){return Err("No uncertain transaction.".into())}
                 let info=r.tx.entry(id).or_default();info.finish("acknowledged");return Ok(info.clone())
             }
+            if profile.engine=="athena"{return Err("Athena does not provide client-managed SQL transactions.".into())}
             if profile.read_only{return Err("Transactions with writes require a writable connection.".into())}
             if tx.uncertain(){return Err("Verify the database and acknowledge the uncertain outcome first.".into())}
             if action=="begin"{if tx.active(){return Err("A transaction is already active.".into())}}
@@ -138,7 +139,7 @@ mod tests{
     async fn idle_reconnect_and_session_reuse(){
         let path=std::env::temp_dir().join(format!("dado-session-{}-{}.sqlite",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         let c=SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path).create_if_missing(true)).await.unwrap();c.close().await.unwrap();
-        let p=Profile{id:"session".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:false,ssh:None,allow_schema_changes:false,production:false};
+        let p=Profile{id:"session".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:false,ssh:None,allow_schema_changes:false,production:false,aws:None};
         let r=Sessions::new();r.set_idle(1);
         r.query(p.clone(),Secrets::default(),false,"CREATE TEMP TABLE temp_test (id INTEGER)",100,5,5,true).await.unwrap();
         r.query(p.clone(),Secrets::default(),false,"INSERT INTO temp_test VALUES (42)",100,5,5,true).await.unwrap();
@@ -155,9 +156,10 @@ mod tests{
         let path=std::env::temp_dir().join(format!("dado-tx-{}-{}.sqlite",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         let mut observer=SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path).create_if_missing(true)).await.unwrap();
         sqlx::query("CREATE TABLE sample(id INTEGER PRIMARY KEY)").execute(&mut observer).await.unwrap();
-        let p=Profile{id:"prod".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:false,ssh:None,allow_schema_changes:false,production:true};
+        let p=Profile{id:"prod".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:false,ssh:None,allow_schema_changes:false,production:true,aws:None};
         let r=Sessions::new();r.set_idle(1);
-        assert!(r.query(p.clone(),Secrets::default(),false,"INSERT INTO sample VALUES (1)",100,5,5,true).await.is_err());
+        r.query(p.clone(),Secrets::default(),false,"INSERT INTO sample VALUES (99)",100,5,5,true).await.unwrap();
+        r.query(p.clone(),Secrets::default(),false,"DELETE FROM sample WHERE id=99",100,5,5,true).await.unwrap();
         r.transaction(p.clone(),Secrets::default(),false,"begin",5,5).await.unwrap();
         r.query(p.clone(),Secrets::default(),false,"INSERT INTO sample VALUES (1)",100,5,5,true).await.unwrap();
         assert_eq!(r.transaction_status().await["prod"].count,1);

@@ -9,7 +9,7 @@ const mysql=(e:Engine)=>e==='mysql'||e==='mariadb';
 const ensure=(condition:boolean,message:string)=>{if(!condition)throw Error(message)};
 const id=(s:string,e:Engine)=>{ensure(!!s.trim()&&!s.includes('\0'),'Enter a valid object name.');return quote(s,e)};
 const table=(t:TableRef,e:Engine)=>{id(t.name,e);if(t.schema)id(t.schema,e);return qualified(t,e)};
-export const types:Record<Engine,string[]>={postgres:['SMALLINT','INTEGER','BIGINT','NUMERIC(12,2)','REAL','DOUBLE PRECISION','VARCHAR(255)','TEXT','BOOLEAN','DATE','TIMESTAMP','TIMESTAMPTZ','UUID','JSONB','BYTEA'],mysql:['TINYINT','SMALLINT','INT','BIGINT','DECIMAL(12,2)','FLOAT','DOUBLE','VARCHAR(255)','TEXT','LONGTEXT','BOOLEAN','DATE','DATETIME','TIMESTAMP','JSON','BLOB'],mariadb:['TINYINT','SMALLINT','INT','BIGINT','DECIMAL(12,2)','FLOAT','DOUBLE','VARCHAR(255)','TEXT','LONGTEXT','BOOLEAN','DATE','DATETIME','TIMESTAMP','JSON','BLOB'],sqlite:['INTEGER','REAL','TEXT','BLOB','NUMERIC'],mssql:['TINYINT','SMALLINT','INT','BIGINT','DECIMAL(12,2)','FLOAT','REAL','NVARCHAR(255)','NVARCHAR(MAX)','VARCHAR(255)','BIT','DATE','DATETIME2','UNIQUEIDENTIFIER','VARBINARY(MAX)']};
+export const types:Record<Engine,string[]>={athena:['VARCHAR','BIGINT','DOUBLE','BOOLEAN','DATE','TIMESTAMP'],postgres:['SMALLINT','INTEGER','BIGINT','NUMERIC(12,2)','REAL','DOUBLE PRECISION','VARCHAR(255)','TEXT','BOOLEAN','DATE','TIMESTAMP','TIMESTAMPTZ','UUID','JSONB','BYTEA'],mysql:['TINYINT','SMALLINT','INT','BIGINT','DECIMAL(12,2)','FLOAT','DOUBLE','VARCHAR(255)','TEXT','LONGTEXT','BOOLEAN','DATE','DATETIME','TIMESTAMP','JSON','BLOB'],mariadb:['TINYINT','SMALLINT','INT','BIGINT','DECIMAL(12,2)','FLOAT','DOUBLE','VARCHAR(255)','TEXT','LONGTEXT','BOOLEAN','DATE','DATETIME','TIMESTAMP','JSON','BLOB'],sqlite:['INTEGER','REAL','TEXT','BLOB','NUMERIC'],mssql:['TINYINT','SMALLINT','INT','BIGINT','DECIMAL(12,2)','FLOAT','REAL','NVARCHAR(255)','NVARCHAR(MAX)','VARCHAR(255)','BIT','DATE','DATETIME2','UNIQUEIDENTIFIER','VARBINARY(MAX)']};
 export function typeSql(input:string,e:Engine){
  const s=input.trim().toUpperCase().replace(/\s+/g,' ');
  const normalized=s.replace(/\s*\(\s*/g,'(').replace(/\s*,\s*/g,',').replace(/\s*\)/g,')');
@@ -45,6 +45,7 @@ const destructive='Potential irreversible data or dependency loss. Back up first
 const review='Review existing column defaults, collation, comments, generated values, identity and other attributes. Use Advanced SQL for attributes not represented here.';
 const rebuild='SQLite requires a reviewed table-rebuild migration for this operation. Export the existing DDL and preserve constraints, indexes, triggers and data. Use Advanced SQL.';
 export function supported(a:Action,e:Engine){
+ if(e==='athena')return a==='advanced';
  if(e==='sqlite'&&['alterType','alterNull','setDefault','dropDefault','addPrimary','dropPrimary','addUnique','addCheck','dropConstraint','addForeign','dropForeign','createSchema','dropSchema','createDatabase','dropDatabase','createSequence','dropSequence'].includes(a))return false;
  if(mysql(e)&&['createSchema','dropSchema'].includes(a))return false; // schema = database
  if(e==='mysql'&&['createSequence','dropSequence'].includes(a))return false;

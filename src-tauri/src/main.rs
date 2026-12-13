@@ -3,6 +3,7 @@ mod db;
 mod tunnel;
 mod sessions;
 mod transactions;
+mod athena;
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, sqlite::{SqliteConnectOptions, SqliteConnection}};
 use tauri::Manager;
@@ -15,6 +16,7 @@ pub struct Profile {
     pub tls: bool, pub read_only: bool, pub ssh: Option<Ssh>,
     #[serde(default)] pub allow_schema_changes: bool,
     #[serde(default)] pub production: bool,
+    #[serde(default)] pub aws: Option<athena::Config>,
 }
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -82,9 +84,10 @@ async fn fill(id:String, mut s:Secrets, use_saved:bool) -> Result<Secrets,String
 }
 #[tauri::command]
 async fn run_query(state:tauri::State<'_,sessions::Sessions>,profile:Profile,secrets:Secrets,use_saved:bool,sql:String,confirmed:bool,catalog:Option<bool>,query_timeout:Option<u64>,connect_timeout:Option<u64>,row_limit:Option<usize>,auto_reconnect:Option<bool>,test_only:Option<bool>,schema_change:Option<bool>)->Result<ResultSet,String>{
-    if schema_change.unwrap_or(false) && (profile.read_only || profile.production || !profile.allow_schema_changes || !confirmed || test_only.unwrap_or(false)) { return Err("Schema designer changes are not allowed for this connection".into()); }
+    if schema_change.unwrap_or(false) && (profile.read_only || !confirmed || test_only.unwrap_or(false)) { return Err("Schema designer changes are not allowed for this connection".into()); }
     if sql.trim().is_empty(){return Err("Enter a query".into());}
-    if (!profile.read_only||profile.engine=="mssql")&&!confirmed{return Err("Confirm execution".into());}
+    if profile.production && transactions::classify(&sql,&profile.engine)!=transactions::Kind::Read && !confirmed{return Err("Confirm production write or advanced SQL".into());}
+    if profile.read_only && profile.engine=="athena" && transactions::classify(&sql,&profile.engine)!=transactions::Kind::Read{return Err("Athena connection is configured as read-only. Use IAM to enforce permissions.".into());}
     if test_only.unwrap_or(false) && profile.production && transactions::classify(&sql,&profile.engine)!=transactions::Kind::Read {return Err("Production connection tests accept read statements only".into());}
     let start=std::time::Instant::now();
     let max=if catalog.unwrap_or(false){20_000}else{row_limit.unwrap_or(1000).clamp(100,20_000)};

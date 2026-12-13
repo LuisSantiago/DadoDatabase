@@ -1,10 +1,10 @@
-export type Engine='mysql'|'mariadb'|'postgres'|'sqlite'|'mssql';
+export type Engine='mysql'|'mariadb'|'postgres'|'sqlite'|'mssql'|'athena';
 export type TableRef={schema:string;name:string};
 export type Cell=string|null;
 export type ColumnInfo={table:TableRef;name:string;type:string;nullable:boolean;defaultValue:Cell;pk:number};
 export type ForeignKey={id:string;from:TableRef;to:TableRef;parts:{from:string;to:string}[]};
 export type Catalog={columns:ColumnInfo[];relations:ForeignKey[];truncated:boolean};
-export const ports:Record<Engine,number>={postgres:5432,mysql:3306,mariadb:3306,sqlite:0,mssql:1433};
+export const ports:Record<Engine,number>={postgres:5432,mysql:3306,mariadb:3306,sqlite:0,mssql:1433,athena:443};
 export const same=(a:TableRef,b:TableRef)=>a.schema===b.schema&&a.name===b.name;
 export const tableKey=(t:TableRef)=>JSON.stringify([t.schema,t.name]);
 export const label=(t:TableRef)=>[t.schema,t.name].filter(Boolean).join('.');
@@ -92,6 +92,7 @@ export function updateSql(t:TableRef,cols:ColumnInfo[],names:string[],row:Cell[]
 export const deleteSql=(t:TableRef,cols:ColumnInfo[],names:string[],row:Cell[],e:Engine)=>'DELETE FROM '+qualified(t,e)+' WHERE '+predicate(cols,names,row,e)+';';
 export function selectSql(t:TableRef,e:Engine,where='',order='',offset=0,limit=100){
  const base=' FROM '+qualified(t,e)+(where?' WHERE '+where:'');
+ if(e==='athena')return 'SELECT *'+base+(order?' ORDER BY '+order:'')+(offset?' OFFSET '+offset+' ROWS':'')+' LIMIT '+limit+';';
  if(e==='mssql')return 'SELECT *'+base+' ORDER BY '+(order||'(SELECT NULL)')+' OFFSET '+offset+' ROWS FETCH NEXT '+limit+' ROWS ONLY;';
  return 'SELECT *'+base+(order?' ORDER BY '+order:'')+' LIMIT '+limit+' OFFSET '+offset+';';
 }
@@ -99,7 +100,17 @@ export function relationWhere(f:ForeignKey,reverse:boolean,c:Catalog,names:strin
  const source=reverse?f.to:f.from;
  return f.parts.map(p=>{const a=reverse?p.to:p.from,b=reverse?p.from:p.to;const i=names.indexOf(a);if(i<0||row[i]===null)throw Error('La relación no tiene un valor en esta fila.');const col=columnsFor(c,source).find(x=>x.name===a);if(!col)throw Error('Falta metadata de la relación.');return quote(b,e)+' = '+keyValue(row[i],col.type,e)}).join(' AND ');
 }
+export const mysqlFamily=(e:Engine)=>e==='mysql'||e==='mariadb';
+export const mysqlScope="TABLE_SCHEMA NOT IN ('information_schema','mysql','performance_schema','sys')";
+export function schemaListSql(e:Engine):string|null{
+ if(mysqlFamily(e))return "SELECT CAST(SCHEMA_NAME AS CHAR CHARACTER SET utf8mb4) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME NOT IN ('information_schema','mysql','performance_schema','sys') ORDER BY SCHEMA_NAME";
+ if(e==='sqlite')return null;
+ if(e==='mssql')return "SELECT name FROM sys.schemas WHERE name NOT IN ('sys','INFORMATION_SCHEMA') ORDER BY name";
+ if(e==='athena')return "SELECT schema_name FROM information_schema.schemata WHERE schema_name <> 'information_schema' ORDER BY schema_name";
+ return "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema','pg_catalog') AND schema_name NOT LIKE 'pg_%' ORDER BY schema_name";
+}
 export function catalogQueries(e:Engine):[string,string]{
+ if(e==='athena')return ["SELECT table_schema,table_name,column_name,data_type,is_nullable,column_default,0 FROM information_schema.columns WHERE table_schema <> 'information_schema' ORDER BY table_schema,table_name,ordinal_position","SELECT '', '', '', '', '', '', '', 0 WHERE 1=0"];
  if(e==='sqlite')return [
   "SELECT '', m.name, p.name, p.type, CASE WHEN p.[notnull]=1 OR p.pk>0 THEN 'NO' ELSE 'YES' END, p.dflt_value, p.pk FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type IN ('table','view') AND m.name NOT LIKE 'sqlite_%' ORDER BY m.name,p.cid",
   "SELECT '',m.name,CAST(f.id AS TEXT),'',f.[table],f.[from],COALESCE(f.[to],(SELECT p.name FROM pragma_table_info(f.[table]) p WHERE p.pk=f.seq+1)),f.seq FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f WHERE m.type='table' ORDER BY m.name,f.id,f.seq"
@@ -113,18 +124,19 @@ export function catalogQueries(e:Engine):[string,string]{
   "SELECT s.name,t.name,k.name,rs.name,rt.name,c.name,rc.name,f.constraint_column_id FROM sys.foreign_keys k JOIN sys.foreign_key_columns f ON f.constraint_object_id=k.object_id JOIN sys.tables t ON t.object_id=f.parent_object_id JOIN sys.schemas s ON s.schema_id=t.schema_id JOIN sys.tables rt ON rt.object_id=f.referenced_object_id JOIN sys.schemas rs ON rs.schema_id=rt.schema_id JOIN sys.columns c ON c.object_id=t.object_id AND c.column_id=f.parent_column_id JOIN sys.columns rc ON rc.object_id=rt.object_id AND rc.column_id=f.referenced_column_id ORDER BY s.name,t.name,k.name,f.constraint_column_id"
  ];
  return [
-  "SELECT c.TABLE_SCHEMA,c.TABLE_NAME,c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE,c.COLUMN_DEFAULT,COALESCE(k.ORDINAL_POSITION,0) FROM information_schema.COLUMNS c LEFT JOIN information_schema.KEY_COLUMN_USAGE k ON k.TABLE_SCHEMA=c.TABLE_SCHEMA AND k.TABLE_NAME=c.TABLE_NAME AND k.COLUMN_NAME=c.COLUMN_NAME AND k.CONSTRAINT_NAME='PRIMARY' WHERE c.TABLE_SCHEMA=DATABASE() ORDER BY c.TABLE_NAME,c.ORDINAL_POSITION",
-  "SELECT TABLE_SCHEMA,TABLE_NAME,CONSTRAINT_NAME,REFERENCED_TABLE_SCHEMA,REFERENCED_TABLE_NAME,COLUMN_NAME,REFERENCED_COLUMN_NAME,ORDINAL_POSITION FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_NAME,CONSTRAINT_NAME,ORDINAL_POSITION"
+  "SELECT CAST(c.TABLE_SCHEMA AS CHAR CHARACTER SET utf8mb4),CAST(c.TABLE_NAME AS CHAR CHARACTER SET utf8mb4),CAST(c.COLUMN_NAME AS CHAR CHARACTER SET utf8mb4),CAST(c.COLUMN_TYPE AS CHAR CHARACTER SET utf8mb4),CAST(c.IS_NULLABLE AS CHAR CHARACTER SET utf8mb4),CAST(c.COLUMN_DEFAULT AS CHAR CHARACTER SET utf8mb4),CAST(COALESCE(k.ORDINAL_POSITION,0) AS CHAR CHARACTER SET utf8mb4) FROM information_schema.COLUMNS c LEFT JOIN information_schema.KEY_COLUMN_USAGE k ON k.TABLE_SCHEMA=c.TABLE_SCHEMA AND k.TABLE_NAME=c.TABLE_NAME AND k.COLUMN_NAME=c.COLUMN_NAME AND k.CONSTRAINT_NAME='PRIMARY' WHERE c.TABLE_SCHEMA NOT IN ('information_schema','mysql','performance_schema','sys') ORDER BY c.TABLE_SCHEMA,c.TABLE_NAME,c.ORDINAL_POSITION",
+  "SELECT CAST(TABLE_SCHEMA AS CHAR CHARACTER SET utf8mb4),CAST(TABLE_NAME AS CHAR CHARACTER SET utf8mb4),CAST(CONSTRAINT_NAME AS CHAR CHARACTER SET utf8mb4),CAST(REFERENCED_TABLE_SCHEMA AS CHAR CHARACTER SET utf8mb4),CAST(REFERENCED_TABLE_NAME AS CHAR CHARACTER SET utf8mb4),CAST(COLUMN_NAME AS CHAR CHARACTER SET utf8mb4),CAST(REFERENCED_COLUMN_NAME AS CHAR CHARACTER SET utf8mb4),CAST(ORDINAL_POSITION AS CHAR CHARACTER SET utf8mb4) FROM information_schema.KEY_COLUMN_USAGE WHERE "+mysqlScope+" AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_SCHEMA,TABLE_NAME,CONSTRAINT_NAME,ORDINAL_POSITION"
  ];
 }
 export function decodeCatalog(cols:Cell[][],rels:Cell[][],truncated:boolean):Catalog{
- const columns=cols.filter(r=>r[1]&&r[2]).map(r=>({table:{schema:r[0]??'',name:r[1]!},name:r[2]!,type:r[3]??'',nullable:r[4]==='YES',defaultValue:r[5],pk:Number(r[6]??0)}));
+ const columns=cols.filter(r=>r[1]&&r[2]).map(r=>({table:{schema:r[0]??'',name:r[1]!},name:r[2]!,type:r[3]??'',nullable:String(r[4]).toUpperCase()==='YES',defaultValue:r[5],pk:Number(r[6]??0)}));
  const groups=new Map<string,ForeignKey>();for(const r of rels){if(!r[1]||!r[4]||!r[5]||!r[6])continue;const from={schema:r[0]??'',name:r[1]},to={schema:r[3]??'',name:r[4]},id=JSON.stringify([from,r[2],to]);let f=groups.get(id);if(!f){f={id,from,to,parts:[]};groups.set(id,f);}f.parts.push({from:r[5],to:r[6]});}
  return {columns,relations:[...groups.values()],truncated};
 }
 
 export function indexQuery(t:TableRef,e:Engine){
  const name=literal(t.name,e),schema=literal(t.schema,e);
+ if(e==='athena')return "SELECT '' AS index_name WHERE 1=0";
  if(e==='sqlite')return "SELECT i.name AS index_name,CASE WHEN i.[unique]=1 THEN 'YES' ELSE 'NO' END AS is_unique,i.origin,i.partial,x.seqno,x.name AS column_name FROM pragma_index_list("+name+") i LEFT JOIN pragma_index_info(i.name) x ORDER BY i.name,x.seqno";
  if(e==='postgres')return "SELECT indexname AS index_name,indexdef AS definition FROM pg_indexes WHERE schemaname="+schema+" AND tablename="+name+" ORDER BY indexname";
  if(e==='mssql')return "SELECT i.name AS index_name,i.type_desc,CASE WHEN i.is_unique=1 THEN 'YES' ELSE 'NO' END AS is_unique,ic.key_ordinal,c.name AS column_name FROM sys.indexes i JOIN sys.objects t ON t.object_id=i.object_id JOIN sys.schemas s ON s.schema_id=t.schema_id LEFT JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id LEFT JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id WHERE s.name="+schema+" AND t.name="+name+" AND i.index_id>0 ORDER BY i.name,ic.key_ordinal";
@@ -133,6 +145,7 @@ export function indexQuery(t:TableRef,e:Engine){
 export function ddlQuery(t:TableRef,e:Engine):string|null{
  if(e==='sqlite')return "SELECT sql FROM sqlite_master WHERE name="+literal(t.name,e)+" AND type IN ('table','view')";
  if(e==='mysql'||e==='mariadb')return 'SHOW CREATE TABLE '+qualified(t,e);
+ if(e==='athena')return 'SHOW CREATE TABLE '+[t.schema,t.name].filter(Boolean).map(s=>'`'+s.replaceAll('`','``')+'`').join('.');
  return null;
 }
 export function dataPredicate(column:string,operator:'eq'|'contains'|'null'|'notnull',value:string,e:Engine){
@@ -140,6 +153,6 @@ export function dataPredicate(column:string,operator:'eq'|'contains'|'null'|'not
  if(operator==='null')return q+' IS NULL';
  if(operator==='notnull')return q+' IS NOT NULL';
  if(operator==='eq')return q+' = '+literal(value,e);
- const cast=e==='mysql'||e==='mariadb'?'CHAR':e==='mssql'?'NVARCHAR(MAX)':'TEXT';
+ const cast=e==='mysql'||e==='mariadb'?'CHAR':e==='mssql'?'NVARCHAR(MAX)':e==='athena'?'VARCHAR':'TEXT';
  return 'CAST('+q+' AS '+cast+') LIKE '+literal('%'+value+'%',e);
 }

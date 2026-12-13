@@ -34,6 +34,7 @@ macro_rules! collect {
     }};
 }
 pub enum Driver {
+    Athena(crate::athena::Client),
     Sqlite(SqliteConnection),
     Postgres(PgConnection),
     Mysql(MySqlConnection),
@@ -47,6 +48,11 @@ pub struct Session {
 }
 impl Session {
     pub async fn connect(p:&Profile,s:&Secrets)->Result<Self,String>{
+        if p.engine=="athena"{
+            if p.ssh.is_some(){return Err("Athena uses HTTPS and AWS CLI credentials, not SSH.".into());}
+            let client=crate::athena::Client::connect(p).await?;
+            return Ok(Self{driver:Driver::Athena(client),_tunnel:None,read_only:p.read_only});
+        }
         if p.engine=="sqlite" {
             if p.ssh.is_some(){return Err("Remote SQLite is not supported; select a local file.".into());}
             let opts=SqliteConnectOptions::new().filename(&p.database).read_only(p.read_only).create_if_missing(false);
@@ -77,6 +83,7 @@ impl Session {
     }
     pub async fn query(&mut self,sql:&str,max:usize)->Result<ResultSet,String>{
         match &mut self.driver{
+            Driver::Athena(c)=>c.query(sql,max).await,
             Driver::Sqlite(c)=>collect!((&mut *c),sql,max; i64,f64,String,bool,chrono::NaiveDate,chrono::NaiveDateTime),
             Driver::Postgres(c)=>{
                 if self.read_only{sqlx::query("BEGIN READ ONLY").execute(&mut *c).await.map_err(err)?;}
@@ -134,7 +141,7 @@ mod tests {
         sqlx::query("CREATE TABLE example(id INTEGER, name TEXT)").execute(&mut c).await.unwrap();
         sqlx::query("INSERT INTO example VALUES (42,'hello'),(43,NULL)").execute(&mut c).await.unwrap();
         c.close().await.unwrap();
-        let p=Profile{id:"test".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:true,ssh:None,allow_schema_changes:false,production:false};
+        let p=Profile{id:"test".into(),name:"test".into(),engine:"sqlite".into(),host:String::new(),port:0,database:path.to_string_lossy().into_owned(),user:String::new(),tls:false,read_only:true,ssh:None,allow_schema_changes:false,production:false,aws:None};
         let r=run(p.clone(),Secrets::default(),"SELECT * FROM example ORDER BY id".into()).await.unwrap();
         assert_eq!(r.columns,vec!["id","name"]);
         assert_eq!(r.rows,vec![vec![Some("42".into()),Some("hello".into())],vec![Some("43".into()),None]]);
