@@ -74,8 +74,10 @@ try{
  await page.locator('.connection-state.disconnected').waitFor();
  await page.locator('footer').getByRole('button',{name:'Reconnect',exact:true}).click();
  await page.waitForFunction(()=>window.__demoReconnectCalls===1);
- await page.locator('footer .status-message').filter({hasText:'Connection restored.'}).waitFor();
  await page.locator('.connection-state.connected').waitFor();
+ await page.locator('.object-tree .tree-line button[aria-expanded="false"]').first().waitFor();
+ await page.waitForFunction(()=>!document.querySelector('aside .connection button[title="Tables"]')?.disabled);
+ if(await page.locator('.object-tree .table-link').count()!==0)throw Error('Schemas must be collapsed on reconnect');
  await page.locator('aside').getByRole('button',{name:'Schema designer',exact:true}).click();
  const designer=page.getByRole('region',{name:'Schema designer'});
  await designer.waitFor();
