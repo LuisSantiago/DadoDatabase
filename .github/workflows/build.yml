@@ -46,7 +46,7 @@ jobs:
       - run: npm install
       - run: npm run tauri -- icon app-icon.svg
       - run: npm run build
-      - run: node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts tests/preferences.test.mts tests/ddl.test.mts tests/transfer.test.mts tests/sql-workspace.test.mts tests/workspace-tools.test.mts
+      - run: node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts tests/preferences.test.mts tests/ddl.test.mts tests/transfer.test.mts tests/sql-workspace.test.mts tests/workspace-tools.test.mts tests/pagination.test.mts
       - name: Start disposable MariaDB fixture
         if: runner.os == 'Linux'
         run: |

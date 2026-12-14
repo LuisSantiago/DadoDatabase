@@ -15,6 +15,17 @@ export const languages={
 } as const;
 export type Language=keyof typeof languages;
 const en:Record<string,string>={
+  "Paginación":"Pagination",
+  "Primera página":"First page",
+  "Última página":"Last page",
+  "Página":"Page",
+  "Contar total":"Count total",
+  "Registros":"Rows",
+  "de":"of",
+  "Paginación local: consulta original sin modificar":"Local pagination: original SQL unchanged",
+  "El orden estable requiere ORDER BY único.":"Stable pagination requires a unique ORDER BY.",
+  "Contar registros automáticamente":"Count rows automatically",
+  "Puede ser costoso en tablas grandes.":"May be expensive on large tables.",
   "Copiar nombre de columna":"Copy column name",
   "Orden ascendente":"Sort ascending",
   "Orden descendente":"Sort descending",

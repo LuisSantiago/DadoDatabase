@@ -23,7 +23,7 @@ try{
    if(cmd==='transaction_status')return {demo:{state:'none',startedAt:null,count:0,pending:[],events:[]}};
    if(cmd==='reconnect'){window.__demoReconnectCalls++;connectionState='connected';return null;}
    if(cmd==='disconnect'){connectionState='disconnected';return null;}
-   if(cmd==='plugin:app|version')return '0.9.5';
+   if(cmd==='plugin:app|version')return '0.10.0';
    if(cmd==='run_query'){
     const sql=args.sql.toLowerCase();
     if(sql.includes('information_schema.schemata'))return result(['schema_name'],[['public']]);
@@ -39,6 +39,8 @@ try{
  await page.goto('http://127.0.0.1:1420',{waitUntil:'networkidle'});
  await page.locator('aside .connection-name').filter({hasText:'Demo workspace'}).click();
  await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
+ await page.locator('.database-link').filter({hasText:'public'}).click();
+ await page.locator('.object-tree .tree-group[aria-expanded]').first().click();
  await page.getByRole('button',{name:'public.orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
  await page.screenshot({path:dir+'/workspace.png'});

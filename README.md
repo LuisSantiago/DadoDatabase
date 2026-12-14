@@ -117,6 +117,12 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 
 ## Changelog
 
+### 0.10.0 — Catalog navigation and pagination
+
+- Load schemas on connection; database/schema and table groups start collapsed. Expand to fetch tables.
+- Server-side table pagination and conservative single-table SELECT pagination with manual count, first/previous/next/last and configurable size (50 by default).
+- Complex SELECTs and scripts run unchanged and use local pagination over loaded results. Counts and page queries can incur server costs; stable ordering needs a unique ORDER BY. PostgreSQL and SQL Server list schemas in the configured database; cross-database sessions are not introduced.
+
 ### 0.9.5 — Multiplatform distribution
 
 - Restore Windows, Linux x64 and macOS Intel/Apple Silicon build and release targets.

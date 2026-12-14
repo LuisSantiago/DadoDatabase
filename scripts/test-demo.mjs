@@ -19,6 +19,8 @@ try{
  assert.equal(data.result.rows[0][0],'4');assert.equal(data.joined.rows[0][0],'Alex Rivera');assert.equal(data.rejected,true);
  await page.locator('aside .connection-name').filter({hasText:'Sample shop'}).click();
  await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
+ await page.locator('.database-link').filter({hasText:'main'}).click();
+ await page.locator('.object-tree .tree-group[aria-expanded]').first().click();
  await page.getByRole('button',{name:'orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
  assert.equal(await page.locator('aside .connection > button').first().getAttribute('class').then(v=>v.includes('connect-toggle')),true);
