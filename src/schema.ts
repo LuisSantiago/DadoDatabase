@@ -3,7 +3,7 @@ export type TableRef={schema:string;name:string};
 export type Cell=string|null;
 export type ColumnInfo={table:TableRef;name:string;type:string;nullable:boolean;defaultValue:Cell;pk:number;unique?:boolean;indexed?:boolean;identity?:boolean;generated?:boolean};
 export type ForeignKey={id:string;from:TableRef;to:TableRef;parts:{from:string;to:string}[]};
-export type Catalog={columns:ColumnInfo[];relations:ForeignKey[];truncated:boolean};
+export type Catalog={columns:ColumnInfo[];relations:ForeignKey[];truncated:boolean;tableScopes?:Record<string,boolean>};
 export const ports:Record<Engine,number>={postgres:5432,mysql:3306,mariadb:3306,sqlite:0,mssql:1433,athena:443};
 export const same=(a:TableRef,b:TableRef)=>a.schema===b.schema&&a.name===b.name;
 export const tableKey=(t:TableRef)=>JSON.stringify([t.schema,t.name]);
@@ -155,4 +155,35 @@ export function dataPredicate(column:string,operator:'eq'|'contains'|'null'|'not
  if(operator==='eq')return q+' = '+literal(value,e);
  const cast=e==='mysql'||e==='mariadb'?'CHAR':e==='mssql'?'NVARCHAR(MAX)':e==='athena'?'VARCHAR':'TEXT';
  return 'CAST('+q+' AS '+cast+') LIKE '+literal('%'+value+'%',e);
+}
+
+// Filter the server's metadata query before ORDER BY; never fetch the entire
+// catalog merely to open a table. Relations are scoped to either endpoint.
+export function tableCatalogQueries(e:Engine,t:TableRef):[string,string]{
+ const [columns,relations]=catalogQueries(e),name=literal(t.name,e),schema=literal(t.schema,e);
+ const filter=(sql:string,predicate:string)=>sql.replace(/ ORDER BY [\s\S]+$/i,m=>' AND ('+predicate+')'+m);
+ if(e==='sqlite')return [
+  "SELECT '',"+name+",p.name,p.type,CASE WHEN p.[notnull]=1 OR p.pk>0 THEN 'NO' ELSE 'YES' END,p.dflt_value,p.pk FROM pragma_table_info("+name+") p ORDER BY p.cid",
+  "SELECT '',"+name+",CAST(f.id AS TEXT),'',f.[table],f.[from],COALESCE(f.[to],(SELECT p.name FROM pragma_table_info(f.[table]) p WHERE p.pk=f.seq+1)),f.seq FROM pragma_foreign_key_list("+name+") f ORDER BY f.id,f.seq"
+ ];
+ if(e==='postgres')return [filter(columns,'n.nspname='+schema+' AND c.relname='+name),filter(relations,'(n.nspname='+schema+' AND c.relname='+name+') OR (rn.nspname='+schema+' AND rc.relname='+name+')')];
+ if(e==='mssql')return [filter(columns,'s.name='+schema+' AND t.name='+name),relations.replace(/ ORDER BY [\s\S]+$/i,m=>' WHERE (s.name='+schema+' AND t.name='+name+') OR (rs.name='+schema+' AND rt.name='+name+')'+m)];
+ if(e==='athena')return [filter(columns,'table_schema='+schema+' AND table_name='+name),relations];
+ return [filter(columns,'c.TABLE_SCHEMA='+schema+' AND c.TABLE_NAME='+name),filter(relations,'(TABLE_SCHEMA='+schema+' AND TABLE_NAME='+name+') OR (REFERENCED_TABLE_SCHEMA='+schema+' AND REFERENCED_TABLE_NAME='+name+')')];
+}
+export function catalogForTable(c:Catalog|undefined,t:TableRef):Catalog|undefined{
+ if(!c)return undefined;
+ if(!c.tableScopes)return columnsFor(c,t).length?c:undefined;
+ const status=c.tableScopes[tableKey(t)];
+ return status===undefined?undefined:{...c,truncated:status};
+}
+export function mergeTableCatalog(previous:Catalog|undefined,t:TableRef,next:Catalog):Catalog{
+ // A table-scoped result is not proof of completeness for a whole database.
+ // Keep other loaded tables but track completeness individually, including failures.
+ const scopes:Record<string,boolean>={...previous?.tableScopes};
+ if(previous&&!previous.tableScopes)for(const col of previous.columns)scopes[tableKey(col.table)]=previous.truncated;
+ scopes[tableKey(t)]=next.truncated;
+ const columns=[...(previous?.columns||[]).filter(c=>!same(c.table,t)),...next.columns.filter(c=>same(c.table,t))];
+ const relations=[...(previous?.relations||[]).filter(f=>!same(f.from,t)&&!same(f.to,t)),...next.relations.filter(f=>same(f.from,t)||same(f.to,t))];
+ return {columns,relations:[...new Map(relations.map(f=>[f.id,f])).values()],truncated:true,tableScopes:scopes};
 }

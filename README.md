@@ -117,6 +117,13 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 
 ## Changelog
 
+### 0.10.1 — Lazy explorer and scoped table metadata
+
+- Default page size 15, with one extra row to detect the next page. No automatic count by default.
+- Connection loads names only; table lists load on opening Tables; MySQL/MariaDB use SHOW FULL TABLES for the selected database only.
+- Table-scoped columns and foreign keys, cached independently; explicit explorer refresh invalidates caches. Full catalog queries remain for deliberate schema designer and diagram actions.
+- Avoid repetitive status renders and table-browse history writes.
+
 ### 0.10.0 — Catalog navigation and pagination
 
 - Load schemas on connection; database/schema and table groups start collapsed. Expand to fetch tables.

@@ -18,13 +18,16 @@ try{
  });
  assert.equal(data.result.rows[0][0],'4');assert.equal(data.joined.rows[0][0],'Alex Rivera');assert.equal(data.rejected,true);
  await page.locator('aside .connection-name').filter({hasText:'Sample shop'}).click();
- await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
+ await page.locator('.database-link').filter({hasText:'main'}).waitFor();
+ assert.equal(await page.locator('.table-link').count(),0);
  await page.locator('.database-link').filter({hasText:'main'}).click();
+ assert.equal(await page.locator('.table-link').count(),0);
  await page.locator('.object-tree .tree-group[aria-expanded]').first().click();
  await page.getByRole('button',{name:'orders',exact:true}).click();
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
  const pager=page.getByRole('navigation',{name:'Pagination',exact:true});
  const pageSize=pager.locator('input[type=number]');
+ assert.equal(await pageSize.inputValue(),'15');
  await pageSize.fill('2');await pageSize.press('Enter');
  await page.waitForFunction(()=>document.querySelector('.server-pager input')?.value==='2'&&document.querySelectorAll('.results tbody tr').length===2);
  await pager.getByRole('button',{name:'Count total',exact:true}).click();
@@ -38,7 +41,7 @@ try{
  await pager.getByText('Page 2 / 2',{exact:true}).waitFor();
  await pager.getByRole('button',{name:'Previous',exact:true}).click();
  await pager.getByText('Page 1 / 2',{exact:true}).waitFor();
- await pageSize.fill('50');await pageSize.press('Enter');
+ await pageSize.fill('15');await pageSize.press('Enter');
  await page.getByRole('cell',{name:'1048',exact:true}).waitFor();
  assert.equal(await page.locator('.results tbody tr').count(),4);
  assert.equal(await page.locator('aside .connection > button').first().getAttribute('class').then(v=>v.includes('connect-toggle')),true);
@@ -132,6 +135,8 @@ try{
  // The database returns zero rows and this table has no primary key.
  await page.evaluate(async()=>{const b=window.__TAURI_INTERNALS__;const ws=JSON.parse(await b.invoke('load_workspace'));await b.invoke('run_query',{profile:ws.profiles[0],sql:'CREATE TABLE empty_insert_test (name TEXT NOT NULL, note TEXT)'});});
  await page.locator('aside .connection').getByRole('button',{name:'Tables',exact:true}).click();
+ await page.locator('.database-link').filter({hasText:'main'}).click();
+ await page.locator('.object-tree .tree-group[aria-expanded]').first().click();
  await page.locator('aside').getByRole('button',{name:'empty_insert_test',exact:true}).click();
  const tools=page.locator('.table-tools');
  await tools.getByRole('button',{name:'Add row',exact:true}).click();

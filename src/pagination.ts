@@ -1,6 +1,6 @@
 import type {Engine} from './schema.ts';
 export type QueryPage={source:string;offset:number;size:number;total?:number};
-export function pageSize(value:number,fallback=50){return Number.isFinite(value)?Math.max(1,Math.min(1000,Math.floor(value))):fallback}
+export function pageSize(value:number,fallback=15){return Number.isFinite(value)?Math.max(1,Math.min(1000,Math.floor(value))):fallback}
 export function lastOffset(total:number,size:number){return Math.max(0,Math.ceil(total/pageSize(size))-1)*pageSize(size)}
 // Deliberately narrow grammar: plain single-table SELECTs, identifiers, optional
 // simple comparisons, and ORDER BY. No functions, CTEs, locks, comments,

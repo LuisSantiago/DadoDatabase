@@ -23,3 +23,16 @@ test('unescaped email user and reserved password characters',()=>{
 });
 
 test('foreign key navigation uses selected non-PK source value and not entire table',()=>{const catalog=decodeCatalog([['s','orders','id','integer','NO',null,'1'],['s','orders','customer_id','integer','YES',null,'0'],['s','customers','id','integer','NO',null,'1']],[['s','orders','fk_customer','s','customers','customer_id','id','1']],false);const fk=catalog.relations[0];assert.equal(relationWhere(fk,false,catalog,['id','customer_id'],['100','42'],'postgres'),'"id" = 42');assert.match(selectSql(fk.to,'postgres',relationWhere(fk,false,catalog,['id','customer_id'],['100','42'],'postgres')),/WHERE "id" = 42/);assert.throws(()=>relationWhere(fk,false,catalog,['id','customer_id'],['100',null],'postgres'));});
+
+import {tableCatalogQueries,mergeTableCatalog,catalogForTable} from '../src/schema.ts';
+test('table metadata is scoped on the server for every engine',()=>{
+ const t={schema:'tenant_20',name:'customers'};
+ for(const e of ['postgres','mysql','mariadb','mssql','athena'] as const){const [c,r]=tableCatalogQueries(e,t);assert.ok(c.includes('tenant_20')||c.includes('74656e616e745f3230'));assert.ok(c.includes('customers')||c.includes('637573746f6d657273'));if(e!=='athena')assert.ok(r.includes('customers')||r.includes('637573746f6d657273'));}
+ const [c,r]=tableCatalogQueries('sqlite',{schema:'',name:'customers'});assert.match(c,/pragma_table_info\('customers'\)/);assert.match(r,/pragma_foreign_key_list\('customers'\)/);assert.ok(!c.includes('sqlite_master'));
+});
+test('table cache does not pretend to be a complete catalog or unlock partial keys',()=>{
+ const a={schema:'a',name:'t'},b={schema:'b',name:'t'};
+ const ca=decodeCatalog([['a','t','id','int','NO',null,'1']],[],false),cb=decodeCatalog([['b','t','id','int','NO',null,'1']],[],true);
+ const merged=mergeTableCatalog(mergeTableCatalog(undefined,a,ca),b,cb);
+ assert.equal(merged.truncated,true);assert.equal(catalogForTable(merged,a)?.truncated,false);assert.equal(catalogForTable(merged,b)?.truncated,true);assert.equal(catalogForTable(merged,{schema:'c',name:'t'}),undefined);
+});
