@@ -27,14 +27,24 @@ The browser demo runs a disposable SQLite sample shop locally, with fictional da
 
 ## Download
 
+**Current preview: v0.10.1.** Choose your platform to download the installer directly.
+
 <p>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Windows" src="https://img.shields.io/badge/Windows-MSI-E84823?style=for-the-badge"></a>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download portable Windows ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge"></a>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for macOS" src="https://img.shields.io/badge/macOS-DMG-4E4E4D?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases"><img alt="Download for Linux" src="https://img.shields.io/badge/Linux-AppImage%20%2F%20DEB-E84823?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.1-preview/DadoDatabase_0.10.1_x64_en-US.msi"><img alt="Download Windows x64 MSI" src="https://img.shields.io/badge/Windows-MSI%20x64-E84823?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.1-preview/DadoDatabase_0.10.1_x64_portable.zip"><img alt="Download Windows x64 portable ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
+</p>
+<p>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.1-preview/DadoDatabase_0.10.1_aarch64.dmg"><img alt="Download macOS Apple Silicon DMG" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20DMG-E84823?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.1-preview/DadoDatabase_0.10.1_x64.dmg"><img alt="Download macOS Intel DMG" src="https://img.shields.io/badge/macOS-Intel%20DMG-4E4E4D?style=for-the-badge&logo=apple&logoColor=white"></a>
+</p>
+<p>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.1-preview/DadoDatabase_0.10.1_amd64.AppImage"><img alt="Download Linux x64 AppImage" src="https://img.shields.io/badge/Linux-AppImage%20x64-E84823?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.1-preview/DadoDatabase_0.10.1_amd64.deb"><img alt="Download Linux x64 DEB" src="https://img.shields.io/badge/Linux-DEB%20x64-4E4E4D?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
-Choose the installer for your platform in [Releases](https://github.com/LuisSantiago/DadoDatabase/releases). Windows x64 (MSI and portable ZIP), macOS Apple Silicon and Intel (DMG), and Linux x64 (DEB and AppImage) are active build targets. If no preview or stable release is available yet, use successful [GitHub Actions builds](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) (sign in to download artifacts). Windows portable ZIP and MSI are included in successful build artifacts; an unsigned prerelease is created once per version after the full build matrix passes. Smart App Control can block unsigned binaries; use the browser demo or an isolated VM.
+[Verify SHA-256 checksums](https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.1-preview/SHA256SUMS.txt) · [Other versions and release notes](https://github.com/LuisSantiago/DadoDatabase/releases)
+
+This is an unsigned preview. Smart App Control can block unsigned Windows binaries; keep security protections enabled and use the browser demo or an isolated VM if needed.
 
 ## A database client that stays out of your way
 
