@@ -36,3 +36,17 @@ test('table cache does not pretend to be a complete catalog or unlock partial ke
  const merged=mergeTableCatalog(mergeTableCatalog(undefined,a,ca),b,cb);
  assert.equal(merged.truncated,true);assert.equal(catalogForTable(merged,a)?.truncated,false);assert.equal(catalogForTable(merged,b)?.truncated,true);assert.equal(catalogForTable(merged,{schema:'c',name:'t'}),undefined);
 });
+
+import {combineFilters,describeFilters,type DataFilter} from '../src/schema.ts';
+test('typed AND/OR filters are safe, human readable and preserve precision',()=>{
+ const conditions:DataFilter[]=[{column:'id',operator:'gte',value:'9007199254740993',join:'AND'},{column:'name',operator:'contains',value:"O'Reilly_%",join:'AND'},{column:'deleted_at',operator:'null',value:'',join:'OR'}];
+ const cols=[{name:'id',type:'bigint'},{name:'name',type:'varchar(255)'},{name:'deleted_at',type:'timestamp'}];
+ const q=combineFilters(conditions,cols,'mysql');
+ assert.match(q,/9007199254740993/);assert.match(q,/O''Reilly!_!%/);assert.match(q,/ESCAPE '!'/);assert.match(q,/ OR `deleted_at` IS NULL\)$/);
+ assert.match(describeFilters(conditions),/O'Reilly_%/);assert.doesNotMatch(describeFilters(conditions),/CONVERT/);
+ assert.throws(()=>combineFilters([{...conditions[0],value:'0 OR 1=1'}],cols,'mysql'));
+ assert.throws(()=>combineFilters([{...conditions[0],column:'unknown'}],cols,'sqlite'));
+ assert.equal(dataPredicate('active','eq','true','postgres','boolean'),'"active" = TRUE');
+ assert.match(dataPredicate('name','eq',"a\\b",'mysql'),/CONVERT\(X'/);
+ assert.equal(dataPredicate('status','ne','paid','sqlite','text'),'"status" <> \'paid\'');
+});

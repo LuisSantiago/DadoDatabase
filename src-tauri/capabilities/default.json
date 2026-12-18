@@ -20,6 +20,15 @@
         },
         {
           "url": "https://github.com/LuisSantiago/DadoDatabase/issues/new?*"
+        },
+        {
+          "url": "https://www.dadoestudio.com/"
+        },
+        {
+          "url": "https://github.com/LuisSantiago/DadoDatabase/releases"
+        },
+        {
+          "url": "https://github.com/LuisSantiago/DadoDatabase/releases/download/**"
         }
       ]
     },

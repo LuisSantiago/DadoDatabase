@@ -148,13 +148,41 @@ export function ddlQuery(t:TableRef,e:Engine):string|null{
  if(e==='athena')return 'SHOW CREATE TABLE '+[t.schema,t.name].filter(Boolean).map(s=>'`'+s.replaceAll('`','``')+'`').join('.');
  return null;
 }
-export function dataPredicate(column:string,operator:'eq'|'contains'|'null'|'notnull',value:string,e:Engine){
+// Keep ordinary MySQL filters readable without weakening protection for backslashes
+// or special bytes under either SQL mode. The same guard is used for LIKE patterns.
+function filterLiteral(value:string,e:Engine){
+ if(mysqlFamily(e)&&!value.includes('\\')&&!value.includes('\0'))return "'"+value.replaceAll("'","''")+"'";
+ return literal(value,e);
+}
+export type FilterOp='eq'|'ne'|'gt'|'gte'|'lt'|'lte'|'contains'|'notcontains'|'starts'|'ends'|'like'|'null'|'notnull';
+export type DataFilter={column:string;operator:FilterOp;value:string;join:'AND'|'OR'};
+export function dataPredicate(column:string,operator:FilterOp,value:string,e:Engine,type=''){
  const q=quote(column,e);
  if(operator==='null')return q+' IS NULL';
  if(operator==='notnull')return q+' IS NOT NULL';
- if(operator==='eq')return q+' = '+literal(value,e);
+ const ops:Partial<Record<FilterOp,string>>={eq:'=',ne:'<>',gt:'>',gte:'>=',lt:'<',lte:'<='};
+ if(ops[operator]){
+  // Numeric input is validated and emitted as a numeric literal, without lossy JS conversion.
+  const numeric=/^(?:tinyint|smallint|mediumint|int(?:eger|2|4|8)?|bigint|serial|bigserial|smallserial|decimal|numeric|real|float|double|money|smallmoney)(?:\b|\()/i.test(type.trim());
+  if(numeric&&!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))throw Error('Invalid numeric filter value');
+  const bool=/^(?:bool|boolean)(?:\b|$)/i.test(type);
+  if(bool&&!/^(true|false|0|1)$/i.test(value.trim()))throw Error('Invalid boolean filter value');
+  const v=bool?(e==='postgres'||e==='athena'?(/^(true|1)$/i.test(value.trim())?'TRUE':'FALSE'):(/^(true|1)$/i.test(value.trim())?'1':'0')):numeric?value.trim():filterLiteral(value,e);
+  return q+' '+ops[operator]+' '+v;
+ }
  const cast=e==='mysql'||e==='mariadb'?'CHAR':e==='mssql'?'NVARCHAR(MAX)':e==='athena'?'VARCHAR':'TEXT';
- return 'CAST('+q+' AS '+cast+') LIKE '+literal('%'+value+'%',e);
+ const escaped=value.replaceAll('!','!!').replaceAll('%','!%').replaceAll('_','!_').replaceAll('[',e==='mssql'?'![':'[');
+ const pattern=operator==='like'?value:operator==='starts'?escaped+'%':operator==='ends'?'%'+escaped:'%'+escaped+'%';
+ return 'CAST('+q+' AS '+cast+') '+(operator==='notcontains'?'NOT LIKE':'LIKE')+' '+filterLiteral(pattern,e)+(operator==='like'?'':" ESCAPE '!'");
+}
+export function combineFilters(filters:DataFilter[],columns:{name:string;type?:string}[],e:Engine){
+ let where='';
+ for(const f of filters){const col=columns.find(c=>c.name===f.column);if(!col)throw Error('Unknown filter column');const predicate=dataPredicate(f.column,f.operator,f.value,e,col.type||'');where=where?'('+where+' '+(f.join==='OR'?'OR':'AND')+' '+predicate+')':predicate}
+ return where;
+}
+export function describeFilters(filters:DataFilter[]){
+ const labels:Record<FilterOp,string>={eq:'=',ne:'≠',gt:'>',gte:'≥',lt:'<',lte:'≤',contains:'contains',notcontains:'not contains',starts:'starts with',ends:'ends with',like:'LIKE',null:'IS NULL',notnull:'IS NOT NULL'};
+ return filters.reduce((previous,f)=>{const condition=f.column+' '+labels[f.operator]+(f.operator==='null'||f.operator==='notnull'?'':' '+JSON.stringify(f.value));return previous?'('+previous+' '+f.join+' '+condition+')':condition},'')
 }
 
 // Filter the server's metadata query before ORDER BY; never fetch the entire
