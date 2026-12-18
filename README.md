@@ -218,6 +218,7 @@ Windows previews are currently unsigned. We are preparing an application to Sign
 - Lightweight Windows MSI-only distribution with WebView2 downloaded only when needed and an installed-app startup smoke test.
 - Persistent database sessions, configurable idle disconnect, status and manual reconnect.
 - Settings for language, theme, startup updates, connection and query timeouts, SQL editor and history.
+- Optional white startup welcome panel with the local Dado Estudio logo, privacy commitments, rotating tips in all 12 languages and a bounded update check. Disable the panel or restore it in Settings / Help.
 - Startup diagnostics in `%LOCALAPPDATA%\DadoDatabase\startup.log`.
 
 ### 0.4.0

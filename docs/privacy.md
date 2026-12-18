@@ -7,3 +7,5 @@ The public browser demo uses an in-memory sample SQLite database with fictional 
 ## Update checks
 
 The app checks the public Dado application release catalogue via HTTPS. The request sends no note, vault, database, device identifier, or account data; the server can see ordinary connection metadata such as an IP address. Version and platform matching happens locally. Update downloads open the official application release in the browser only after the user chooses Download. Feedback remains voluntary.
+
+The optional startup welcome panel displays non-profit, no-telemetry and free-software commitments, a locally selected usage tip and the update result. Its logo is bundled with the application; no request is made to load it at startup. The “Show on startup” setting is stored locally, can be restored in Settings or Help, and does not disable automatic checks by itself. Checks can be switched off separately. An unsuccessful or incomplete check is shown as unavailable rather than up to date.

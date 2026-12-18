@@ -187,6 +187,61 @@ try{
  await configSettings.getByRole('button',{name:'Export configuration',exact:true}).click();
  assert.equal((await downloaded).suggestedFilename(),'dadodatabase-config.json');
  await configSettings.getByRole('button',{name:'Cancel',exact:true}).click();
+ // Verify the startup welcome separately from the public sample workspace.
+ // The demo bridge is intercepted only in this test: no real network downloads.
+ const welcome=await browser.newPage({viewport:{width:1024,height:700}});
+ await welcome.addInitScript(()=>{
+  let bridge;
+  Object.defineProperty(window,'__TAURI_INTERNALS__',{configurable:true,get:()=>bridge,set:value=>{
+   const invoke=value.invoke.bind(value);
+   value.invoke=async(cmd,args)=>{
+    const state=new URLSearchParams(location.search).get('preload');
+    if(cmd==='suite_build_info')return {version:'0.10.3',platform:'linux',arch:'x86_64',build:'test',revision:'local'};
+    if(cmd==='suite_releases'){
+     window.__welcomeChecks=(window.__welcomeChecks||0)+1;
+     if(state==='error')throw new Error('test offline');
+     if(state==='empty')return [];
+     const version=state==='update'?'0.11.0':'0.10.3';
+     return [{application_id:2,status:'published',version,linux_x64_appimage_url:'https://github.com/LuisSantiago/DadoDatabase/releases/download/v'+version+'/DadoDatabase.AppImage'}];
+    }
+    if(cmd==='plugin:opener|open_url'){window.__welcomeDownload=args.url;return null;}
+    return invoke(cmd,args);
+   };
+   bridge=value;
+  }});
+ });
+ await welcome.goto('http://127.0.0.1:4173/?preload=current');
+ const preload=welcome.locator('dialog.dado-preload');
+ await preload.waitFor();
+ assert.equal(await preload.getByLabel('Show on startup').isChecked(),true);
+ assert.equal(await preload.locator('.suite-principles li').count(),3);
+ await welcome.waitForFunction(()=>{const img=document.querySelector('.preload-logo');return img?.complete&&img.naturalWidth>0});
+ assert.equal(await preload.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+ await preload.getByText('You have the latest version for your platform.').waitFor();
+ await preload.getByLabel('Show on startup').uncheck();
+ await preload.getByRole('button',{name:'Continue'}).click();
+ await preload.waitFor({state:'detached'});
+ await welcome.reload();
+ await welcome.waitForFunction(()=>window.__welcomeChecks>0);
+ assert.equal(await preload.count(),0);
+ await welcome.keyboard.press('F1');
+ await welcome.getByText('Non-profit software.',{exact:true}).waitFor();
+ await welcome.getByLabel('Show on startup').check();
+ await welcome.keyboard.press('Escape');
+ await welcome.goto('http://127.0.0.1:4173/?preload=update');
+ await preload.getByText('New version available',{exact:true}).waitFor();
+ await preload.getByRole('button',{name:'Skip this version'}).click();
+ await preload.waitFor({state:'detached'});
+ await welcome.reload();
+ await preload.getByText('This version was skipped.',{exact:true}).waitFor();
+ await preload.getByRole('button',{name:'Download',exact:true}).click();
+ await welcome.waitForFunction(()=>window.__welcomeDownload?.endsWith('/DadoDatabase.AppImage'));
+ await welcome.goto('http://127.0.0.1:4173/?preload=error');
+ await preload.getByText('Could not check for updates. Try again later.',{exact:true}).waitFor();
+ await preload.getByRole('button',{name:'Continue'}).click();
+ await welcome.goto('http://127.0.0.1:4173/?preload=empty');
+ await preload.getByText('No compatible release information is available.',{exact:true}).waitFor();
+ await welcome.close();
  assert.deepEqual(errors,[]);
 }catch(error){
  if(page){

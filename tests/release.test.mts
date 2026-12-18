@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {compareVersions,latestRelease,trustedAsset,type BuildInfo} from '../src/release.ts';
+import {compareVersions,latestRelease,evaluateCatalogue,trustedAsset,type BuildInfo} from '../src/release.ts';
 const build:BuildInfo={version:'0.10.1',platform:'linux',arch:'x86_64',build:'release',revision:'local'};
 const url=(app:string,v:string)=>`https://github.com/LuisSantiago/${app}/releases/download/v${v}/app.AppImage`;
-const record=(version:string,app='DadoDatabase',status='published')=>({version,status,channel:'preview',linux_x64_appimage_url:url(app,version),release_notes:'Changes'});
+const record=(version:string,app='DadoDatabase',status='published')=>({application_id:2,version,status,channel:'preview',linux_x64_appimage_url:url(app,version),release_notes:'Changes'});
 test('release versions: numeric ordering, preview and invalid version',()=>{
  assert.equal(compareVersions('0.10.11','0.10.9'),1);
  assert.equal(compareVersions('0.10.1-preview','0.10.1'),-1);
@@ -21,4 +21,14 @@ test('only newer published releases for this application and architecture',()=>{
 test('download URL is fixed to official repository assets',()=>{
  assert.equal(trustedAsset(url('DadoDatabase','0.10.2-preview'),'DadoDatabase'),true);
  for(const unsafe of ['http://github.com/LuisSantiago/DadoDatabase/releases/download/v1/a','https://github.com.evil.test/LuisSantiago/DadoDatabase/releases/download/v1/a','https://github.com/LuisSantiago/DadoPass/releases/download/v1/a','https://github.com/LuisSantiago/DadoDatabase/releases/download/v1/a?extra=1','https://github.com/LuisSantiago/DadoDatabase/releases/download/v1/foo%2fbar'])assert.equal(trustedAsset(unsafe,'DadoDatabase'),false);
+});
+
+test('preload distinguishes current, available, and unknown catalogue states',()=>{
+ assert.deepEqual(evaluateCatalogue([record('0.10.1-preview')],'DadoDatabase',build),{status:'current'});
+ assert.equal(evaluateCatalogue([record('0.11.0')],'DadoDatabase',build).status,'available');
+ for(const rows of [[],null,[record('0.11.0','DadoNotes')],[{...record('0.11.0'),application_id:3}],[record('not-a-version')],[record('0.11.0','DadoDatabase','draft')]]) {
+  assert.deepEqual(evaluateCatalogue(rows,'DadoDatabase',build),{status:'unavailable'});
+ }
+ assert.equal(evaluateCatalogue([record('0.11.0')],'DadoDatabase',{...build,arch:'aarch64'}).status,'unavailable');
+ assert.equal(latestRelease([{...record('0.11.0'),application_id:'2'}, {...record('9.9.9'),application_id:3}],'DadoDatabase',build)?.version,'0.11.0');
 });
