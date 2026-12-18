@@ -115,6 +115,12 @@ Build installers with `npm run tauri -- build`. Run the TypeScript checks with `
 
 For release signing and current technical limits, see [Release guide](docs/releasing.md) and [Development notes](docs/development.md).
 
+## Dado Suite
+
+[DadoPass](https://github.com/LuisSantiago/DadoPass) · [DadoNotes](https://github.com/LuisSantiago/DadoNotes)
+
+DadoPass 0.4.x source previews add **Copy for DadoDatabase** to Database entries. Copy a connection URL from an unlocked DadoPass vault and paste it into DadoDatabase's existing **Import connection URL** field. This is an explicit, local clipboard workflow, not an unattended password-sharing API. Review the server, database and TLS settings before connecting. The clipboard may contain credentials temporarily.
+
 ## Feedback and support
 
 [Report a bug](https://github.com/LuisSantiago/DadoDatabase/issues/new?template=bug_report.md) · [Request a feature](https://github.com/LuisSantiago/DadoDatabase/issues/new?template=feature_request.md) · [Buy me a coffee](https://github.com/sponsors/LuisSantiago)
