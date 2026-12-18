@@ -23,7 +23,7 @@ try{
    if(cmd==='transaction_status')return {demo:{state:'none',startedAt:null,count:0,pending:[],events:[]}};
    if(cmd==='reconnect'){window.__demoReconnectCalls++;connectionState='connected';return null;}
    if(cmd==='disconnect'){connectionState='disconnected';return null;}
-   if(cmd==='plugin:app|version')return '0.10.1';
+   if(cmd==='plugin:app|version')return '0.10.4';
    if(cmd==='run_query'){
     const sql=args.sql.toLowerCase();
     if(sql.includes('information_schema.schemata'))return result(['schema_name'],[['public']]);
@@ -37,6 +37,11 @@ try{
   }};
  });
  await page.goto('http://127.0.0.1:1420',{waitUntil:'networkidle'});
+ // A new installation always shows the welcome, including when updates are disabled.
+ const welcome=page.locator('dialog.dado-preload');
+ await welcome.waitFor();
+ await welcome.getByRole('button',{name:'Continue',exact:true}).click();
+ await welcome.waitFor({state:'detached'});
  await page.locator('aside .connection-name').filter({hasText:'Demo workspace'}).click();
  await page.locator('.database-link').filter({hasText:'public'}).waitFor();
  await page.locator('.database-link').filter({hasText:'public'}).click();
