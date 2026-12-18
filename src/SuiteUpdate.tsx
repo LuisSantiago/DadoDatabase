@@ -1,4 +1,5 @@
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {invoke} from '@tauri-apps/api/core';
 import {openUrl} from '@tauri-apps/plugin-opener';
 import {Coffee,Info,RefreshCw,X,Download,CheckCircle2,ShieldCheck,Lightbulb,AlertCircle} from 'lucide-react';
@@ -112,7 +113,7 @@ export const SuiteUpdate=forwardRef<SuiteUpdateHandle,Props>(function SuiteUpdat
   else if(showAtStartup)setStatus('disabled');
  },[ready,auto,showAtStartup]);
 
- function dismiss(){show(null)}
+ function dismiss(){show(null);if(dialogRef.current?.open)dialogRef.current.close()}
  function skip(){
   if(pending){try{localStorage.setItem('dado.skip.'+app,pending.version)}catch{}}
   setStatus('skipped');dismiss();
@@ -132,7 +133,7 @@ export const SuiteUpdate=forwardRef<SuiteUpdateHandle,Props>(function SuiteUpdat
    {busy?<RefreshCw size={16} className="spinning"/>:<Info size={16}/>} {!compact&&t[0]}
   </button>
   {busy&&!mode&&<span className="suite-progress suite-mini-progress" role="progressbar" aria-label={t[5]}/>}
-  {mode&&<dialog ref={dialogRef} className={isPreload?'suite-dialog dado-preload':'suite-dialog'} aria-label={isPreload?c.title:t[0]} dir={lang==='ar'?'rtl':undefined} onCancel={e=>{e.preventDefault();dismiss()}} onClose={dismiss}>
+  {mode&&createPortal(<dialog ref={dialogRef} className={isPreload?'suite-dialog dado-preload':'suite-dialog'} aria-label={isPreload?c.title:t[0]} dir={lang==='ar'?'rtl':undefined} onCancel={e=>{e.preventDefault();dismiss()}} onClose={()=>{if(modeRef.current!==null&&!dialogRef.current?.open)show(null)}}>
    {isPreload?<div className="preload-heading"><div><div className="preload-kicker">{c.title}</div><h2>{app}</h2><p>{c.installed}: <b>v{versionText}</b></p></div><img className="preload-logo" src={dadoLogo} alt="Dado Estudio"/></div>:
     <div className="suite-menu" style={{justifyContent:'space-between',marginTop:0}}><h2>{status==='available'?t[6]:t[0]}</h2><button type="button" aria-label={t[11]} onClick={dismiss}><X size={15}/></button></div>}
    {isPreload?<>
@@ -158,6 +159,6 @@ export const SuiteUpdate=forwardRef<SuiteUpdateHandle,Props>(function SuiteUpdat
     <label className="preload-check"><input type="checkbox" checked={showAtStartup} onChange={e=>onShowAtStartup(e.target.checked)}/>{c.showAtStartup}</label>
     <div className="suite-menu">{canDownload?<><button type="button" onClick={skip}>{t[10]}</button><button type="button" className="primary" onClick={()=>void download()}><Download size={15}/>{t[9]}</button></>:<button type="button" disabled={busy} onClick={()=>void check(true)}>{t[4]}</button>}<button type="button" onClick={dismiss}>{t[11]}</button></div>
    </>}
-  </dialog>}
+  </dialog>,document.querySelector('.shell')??document.body)}
  </>;
 });

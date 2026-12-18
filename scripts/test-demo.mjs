@@ -227,6 +227,15 @@ try{
  await welcome.keyboard.press('F1');
  await welcome.getByText('Non-profit software.',{exact:true}).waitFor();
  await welcome.getByLabel('Show on startup').check();
+ // Regression: opening the update dialog while Help makes the app header inert
+ // must leave all update buttons clickable and allow returning to Help.
+ await welcome.getByRole('button',{name:'Check for updates',exact:true}).click();
+ const about=welcome.locator('dialog.suite-dialog:not(.dado-preload)');
+ await about.getByText('You have the latest version for your platform.').waitFor();
+ await about.getByRole('button',{name:'Close',exact:true}).last().click();
+ await about.waitFor({state:'detached'});
+ assert.equal(await welcome.getByLabel('Show on startup').isChecked(),true);
+
  await welcome.keyboard.press('Escape');
  await welcome.goto('http://127.0.0.1:4173/?preload=update');
  await preload.getByText('New version available',{exact:true}).waitFor();

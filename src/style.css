@@ -115,3 +115,6 @@ html,body,#root{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
 .preload-error{color:#b42318;font-size:12px}.help-update-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0}
 @media(prefers-reduced-motion:reduce){.dado-preload,.preload-update .spinning{animation:none}.dado-preload::backdrop{backdrop-filter:none}}
 @media(max-width:500px){.dado-preload{padding:18px}.preload-heading{gap:7px}.preload-logo{width:74px}.preload-footer{align-items:flex-start;flex-direction:column}.preload-actions{width:100%}}
+
+/* A modal opened from Help must not inherit the inert header. */
+.suite-dialog{pointer-events:auto!important}
