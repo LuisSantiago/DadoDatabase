@@ -132,3 +132,8 @@ The source code is available under the [MIT license](LICENSE). Third-party depen
 Windows previews are currently unsigned. We are preparing an application to SignPath Foundation; no signing service or trusted publisher is claimed until acceptance and verification. See [code signing policy](docs/code-signing.md), [privacy policy](docs/privacy.md), and [license](LICENSE). Keep Windows security protections enabled.
 
 [Changelog](CHANGELOG.md)
+
+
+### Windows Microsoft Store package
+
+The Windows GitHub Actions build creates a separate unsigned MSIX artifact. See [Microsoft Store packaging and signing](docs/windows-store.md) for identity configuration, testing and submission.
