@@ -27,22 +27,22 @@ The browser demo runs a disposable SQLite sample shop locally, with fictional da
 
 ## Download
 
-**Current preview: v0.10.4.** Choose your platform to download the installer directly.
+**Current preview: v0.10.5.** Choose your platform to download the installer directly.
 
 <p>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.4-preview/DadoDatabase_0.10.4_x64_en-US.msi"><img alt="Download Windows x64 MSI" src="https://img.shields.io/badge/Windows-MSI%20x64-E84823?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.4-preview/DadoDatabase_0.10.4_x64_portable.zip"><img alt="Download Windows x64 portable ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.5-preview/DadoDatabase_0.10.5_x64_en-US.msi"><img alt="Download Windows x64 MSI" src="https://img.shields.io/badge/Windows-MSI%20x64-E84823?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.5-preview/DadoDatabase_0.10.5_x64_portable.zip"><img alt="Download Windows x64 portable ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
 </p>
 <p>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.4-preview/DadoDatabase_0.10.4_aarch64.dmg"><img alt="Download macOS Apple Silicon DMG" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20DMG-E84823?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.4-preview/DadoDatabase_0.10.4_x64.dmg"><img alt="Download macOS Intel DMG" src="https://img.shields.io/badge/macOS-Intel%20DMG-4E4E4D?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.5-preview/DadoDatabase_0.10.5_aarch64.dmg"><img alt="Download macOS Apple Silicon DMG" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20DMG-E84823?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.5-preview/DadoDatabase_0.10.5_x64.dmg"><img alt="Download macOS Intel DMG" src="https://img.shields.io/badge/macOS-Intel%20DMG-4E4E4D?style=for-the-badge&logo=apple&logoColor=white"></a>
 </p>
 <p>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.4-preview/DadoDatabase_0.10.4_amd64.AppImage"><img alt="Download Linux x64 AppImage" src="https://img.shields.io/badge/Linux-AppImage%20x64-E84823?style=for-the-badge&logo=linux&logoColor=white"></a>
-  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.4-preview/DadoDatabase_0.10.4_amd64.deb"><img alt="Download Linux x64 DEB" src="https://img.shields.io/badge/Linux-DEB%20x64-4E4E4D?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.5-preview/DadoDatabase_0.10.5_amd64.AppImage"><img alt="Download Linux x64 AppImage" src="https://img.shields.io/badge/Linux-AppImage%20x64-E84823?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.5-preview/DadoDatabase_0.10.5_amd64.deb"><img alt="Download Linux x64 DEB" src="https://img.shields.io/badge/Linux-DEB%20x64-4E4E4D?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
-[Verify SHA-256 checksums](https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.4-preview/SHA256SUMS.txt) · [Other versions and release notes](https://github.com/LuisSantiago/DadoDatabase/releases)
+[Verify SHA-256 checksums](https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.5-preview/SHA256SUMS.txt) · [Other versions and release notes](https://github.com/LuisSantiago/DadoDatabase/releases)
 
 This is an unsigned preview. Smart App Control can block unsigned Windows binaries; keep security protections enabled and use the browser demo or an isolated VM if needed.
 
