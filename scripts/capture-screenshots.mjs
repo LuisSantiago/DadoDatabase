@@ -17,13 +17,18 @@ try{
   let cb=0,connectionState='connected';
   window.__demoReconnectCalls=0;
   window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback:()=>++cb,unregisterCallback:()=>{},invoke:async(cmd,args={})=>{
-   if(cmd==='load_workspace')return JSON.stringify({profiles:[profile],favorites:[{id:'fav',profileId:'demo',name:'Recent orders',sql:"SELECT * FROM orders WHERE status = 'paid';"}],history:[],theme:'dark',language:'en',checkUpdates:false});
+   if(cmd==='load_workspace')return JSON.stringify({profiles:[profile],favorites:[{id:'fav',profileId:'demo',name:'Recent orders',sql:"SELECT * FROM orders WHERE status = 'paid';"}],history:[],theme:'dark',language:'en',checkUpdates:new URLSearchParams(location.search).has('startup-auto')});
    if(cmd==='save_workspace'||cmd==='frontend_ready'||cmd==='set_idle_timeout')return null;
    if(cmd==='connection_status')return {demo:connectionState};
    if(cmd==='transaction_status')return {demo:{state:'none',startedAt:null,count:0,pending:[],events:[]}};
    if(cmd==='reconnect'){window.__demoReconnectCalls++;connectionState='connected';return null;}
    if(cmd==='disconnect'){connectionState='disconnected';return null;}
-   if(cmd==='plugin:app|version')return '0.10.4';
+   if(cmd==='plugin:app|version')return '0.10.5';
+   if(cmd==='suite_build_info')return {version:'0.10.5',platform:'linux',arch:'x86_64',build:'test',revision:'local'};
+   if(cmd==='suite_releases'){
+    await new Promise(resolve=>setTimeout(resolve,300));
+    return [{application_id:2,version:'0.10.6-preview',status:'published',channel:'preview',linux_x64_appimage_url:'https://github.com/LuisSantiago/DadoDatabase/releases/download/v0.10.6-preview/DadoDatabase_0.10.6_amd64.AppImage'}];
+   }
    if(cmd==='run_query'){
     const sql=args.sql.toLowerCase();
     if(sql.includes('information_schema.schemata'))return result(['schema_name'],[['public']]);
@@ -36,12 +41,32 @@ try{
    return null;
   }};
  });
+ await page.goto('http://127.0.0.1:1420/?startup-auto',{waitUntil:'domcontentloaded'});
+ const welcome=page.locator('dialog.dado-preload');
+ await welcome.getByRole('progressbar').waitFor();
+ if(!await welcome.getByRole('checkbox',{name:'Show on startup',exact:true}).isChecked())throw Error('Welcome should be enabled by default');
+ await welcome.getByRole('button',{name:'Continue',exact:true}).click();
+ await welcome.waitFor({state:'detached'});
+ await page.locator('.suite-mini-progress').waitFor({state:'hidden'});
+ if(await page.locator('dialog.suite-dialog').count())throw Error('Dismissing the welcome must not reopen an update dialog');
  await page.goto('http://127.0.0.1:1420',{waitUntil:'networkidle'});
  // A new installation always shows the welcome, including when updates are disabled.
- const welcome=page.locator('dialog.dado-preload');
  await welcome.waitFor();
  await welcome.getByRole('button',{name:'Continue',exact:true}).click();
  await welcome.waitFor({state:'detached'});
+ await page.keyboard.press('F1');
+ const helpCheck=page.locator('.help-update-controls').getByRole('button',{name:'Check for updates',exact:true});
+ const updates=page.locator('dialog.suite-dialog');
+ await helpCheck.click();
+ await updates.getByRole('button',{name:'Download',exact:true}).waitFor();
+ await page.keyboard.press('Escape');
+ await updates.waitFor({state:'detached'});
+ await helpCheck.waitFor();
+ await helpCheck.click();
+ await updates.getByRole('button',{name:'Close',exact:true}).last().click();
+ await updates.waitFor({state:'detached'});
+ await helpCheck.waitFor();
+ await page.locator('.help-update-controls').locator('..').locator('.modal-head button').click();
  await page.locator('aside .connection-name').filter({hasText:'Demo workspace'}).click();
  await page.locator('.database-link').filter({hasText:'public'}).waitFor();
  await page.locator('.database-link').filter({hasText:'public'}).click();
