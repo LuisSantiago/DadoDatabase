@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.11.1] Native development preview
+
+- Consistent welcome and support screen with donation, update check and product-specific tip.
+- Ctrl+F / Cmd+F focuses search; rounded scroll rails and improved navigation.
+
 ## [0.11.0] Native development preview
 
 - Unified native Dado visual language, welcome, update catalogue and support.

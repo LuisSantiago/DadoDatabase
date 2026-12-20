@@ -1,5 +1,5 @@
 import { ListView, ScrollView, ComboBox, Palette } from "std-widgets.slint";
-import { DadoTheme, Heading, Muted, FieldLabel, Button, SideButton, CheckBox, Divider, SectionTitle, LineEdit, TextEdit, ValueText, EntryIcon } from "theme.slint";
+import { ScrollRail, FolderButton, DadoTheme, Heading, Muted, FieldLabel, Button, SideButton, CheckBox, Divider, SectionTitle, LineEdit, TextEdit, ValueText, EntryIcon } from "theme.slint";
 import { SuiteOverlay } from "suite.slint";
 export struct ProfileRow { id:string, title:string, subtitle:string }
 export struct GridRow { cells:[string] }
@@ -30,8 +30,13 @@ export component AppWindow inherits Window {
     in-out property <string> suite-feedback-status;
     in-out property <bool> suite-sending;
     callback suite-command(string);
+    in-out property <bool> search-focus-request;
     changed dark => { DadoTheme.dark=root.dark; Palette.color-scheme=root.dark ? ColorScheme.dark : ColorScheme.light; }
     init => { DadoTheme.product="database"; DadoTheme.dark=root.dark; Palette.color-scheme=root.dark ? ColorScheme.dark : ColorScheme.light; }
+    forward-focus: app-focus;
+    app-focus := FocusScope {
+        width:root.width; height:root.height; x:0px; y:0px;
+        KeyBinding { keys: @keys(Control + F); enabled: root.ready && !root.busy && !root.suite-welcome && !root.suite-open && !root.confirming; activated => { root.search-focus-request = !root.search-focus-request; } }
     VerticalLayout { x:0px; y:0px; width:root.width; height:root.height; spacing:0;
         Rectangle { height:64px; background:DadoTheme.panel; HorizontalLayout { padding:14px; spacing:12px;
             Image { source:@image-url("../../app-icon.svg"); width:34px; height:34px; }
@@ -46,16 +51,16 @@ export component AppWindow inherits Window {
             Rectangle { width:root.width<1050px ? 220px : 265px; background:DadoTheme.panel;
                 VerticalLayout { padding:12px; spacing:8px;
                     Button { text:root.es ? "Nueva conexión" : "New connection"; primary:true; icon:@image-url("icons/plus.svg"); enabled:root.ready&&!root.busy; clicked => { root.command("new",""); } }
-                    LineEdit { text <=> root.search; placeholder-text:root.es ? "Buscar conexiones…" : "Search connections…"; edited => { root.command("filter",""); } }
+                    search-input := LineEdit { focus-request:root.search-focus-request; text <=> root.search; placeholder-text:root.es ? "Buscar conexiones…" : "Search connections…"; edited => { root.command("filter",""); } }
                     SectionTitle { text:root.es ? "Conexiones" : "Connections"; }
-                    ListView { min-height:110px; vertical-stretch:1; for p in root.profiles: Rectangle { height:56px; border-radius:8px; background:root.selected==p.id ? DadoTheme.selected : touch.has-hover ? DadoTheme.hover : transparent;
+                    HorizontalLayout { spacing: 4px; vertical-stretch: 1; scroll-list-0 := ListView { vertical-scrollbar-policy: always-off; horizontal-scrollbar-policy: always-off; min-height:110px; vertical-stretch:1; for p in root.profiles: Rectangle { height:56px; border-radius:8px; background:root.selected==p.id ? DadoTheme.selected : touch.has-hover ? DadoTheme.hover : transparent;
                         HorizontalLayout { padding:8px; spacing:8px; EntryIcon { kind:"database"; width:34px; height:34px; } VerticalLayout { alignment:center; Text { text:p.title; color:DadoTheme.text; font-size:14px; font-weight:650; overflow:elide; } Muted { text:p.subtitle; overflow:elide; wrap:no-wrap; } } }
                         touch:=TouchArea { clicked => { root.command("select",p.id); } mouse-cursor:MouseCursor.pointer; }
-                    } }
+                    } } ScrollRail { content-size: scroll-list-0.content-height; viewport-size: scroll-list-0.visible-height; position <=> scroll-list-0.content-y; } }
                     HorizontalLayout { spacing:5px; Button { text:root.es ? "Editar" : "Edit"; icon:@image-url("icons/edit.svg"); compact:true; enabled:!root.selected.is-empty&&!root.busy; clicked => { root.command("edit",""); } } Button { text:root.es ? "Conectar" : "Connect"; compact:true; enabled:!root.selected.is-empty&&!root.busy; clicked => { root.command("connect",""); } } }
                     Divider {}
                     HorizontalLayout { SectionTitle { text:root.es ? "Explorador" : "Explorer"; } Button { text:""; icon:@image-url("icons/refresh.svg"); compact:true; enabled:!root.selected.is-empty&&!root.busy; clicked => { root.command("objects",""); } } }
-                    ListView { vertical-stretch:2; for o in root.objects: SideButton { text:o; icon:@image-url("icons/database.svg"); compact:true; clicked => { root.command("object",o); } } }
+                    HorizontalLayout { spacing: 4px; vertical-stretch: 2; scroll-list-1 := ListView { vertical-scrollbar-policy: always-off; horizontal-scrollbar-policy: always-off; vertical-stretch:2; for o in root.objects: SideButton { text:o; icon:@image-url("icons/database.svg"); compact:true; clicked => { root.command("object",o); } } } ScrollRail { content-size: scroll-list-1.content-height; viewport-size: scroll-list-1.visible-height; position <=> scroll-list-1.content-y; } }
                     Divider {}
                     SideButton { text:root.es ? "Consultas" : "Queries"; icon:@image-url("icons/code.svg"); checked:root.panel=="query"; clicked => { root.panel="query"; } }
                     SideButton { text:root.es ? "Historial y favoritas" : "History & favorites"; icon:@image-url("icons/star.svg"); checked:root.panel=="history"; clicked => { root.panel="history"; } }
@@ -85,7 +90,7 @@ export component AppWindow inherits Window {
                     if root.columns.length==0: Rectangle { vertical-stretch:3; background:DadoTheme.canvas; border-radius:10px; VerticalLayout { alignment:center; HorizontalLayout { alignment:center; EntryIcon { kind:"database"; width:48px; height:48px; } } Muted { text:root.es ? "Selecciona una conexión y ejecuta una consulta." : "Select a connection and run a query."; horizontal-alignment:center; } } }
                     if root.columns.length>0: VerticalLayout { vertical-stretch:3; spacing:1px;
                         Rectangle { height:36px; background:DadoTheme.selected; HorizontalLayout { spacing:1px; for col in root.columns: Rectangle { horizontal-stretch:1; Text { x:8px; width:parent.width - 16px; text:col; overflow:elide; font-weight:650; color:DadoTheme.accent; vertical-alignment:center; } } } }
-                        ListView { vertical-stretch:1; for r[i] in root.rows: Rectangle { height:32px; background:mod(i,2)==0 ? DadoTheme.canvas : DadoTheme.panel; HorizontalLayout { spacing:1px; for cell in r.cells: Rectangle { horizontal-stretch:1; Text { x:8px; width:parent.width - 16px; text:cell; overflow:elide; color:DadoTheme.text; vertical-alignment:center; font-size:12px; } } } } }
+                        HorizontalLayout { spacing: 4px; vertical-stretch: 1; scroll-list-2 := ListView { vertical-scrollbar-policy: always-off; horizontal-scrollbar-policy: always-off; vertical-stretch:1; for r[i] in root.rows: Rectangle { height:32px; background:mod(i,2)==0 ? DadoTheme.canvas : DadoTheme.panel; HorizontalLayout { spacing:1px; for cell in r.cells: Rectangle { horizontal-stretch:1; Text { x:8px; width:parent.width - 16px; text:cell; overflow:elide; color:DadoTheme.text; vertical-alignment:center; font-size:12px; } } } } } ScrollRail { content-size: scroll-list-2.content-height; viewport-size: scroll-list-2.visible-height; position <=> scroll-list-2.content-y; } }
                     }
                     HorizontalLayout { spacing:6px; Button { text:"‹"; compact:true; enabled:root.previous; clicked => { root.command("page","prev"); } } Muted { text:root.page-info; horizontal-alignment:center; } Button { text:"›"; compact:true; enabled:root.next; clicked => { root.command("page","next"); } } Button { text:root.es ? "Columnas ‹" : "Columns ‹"; compact:true; enabled:root.previous-col; clicked => { root.command("col","prev"); } } Button { text:"›"; compact:true; enabled:root.next-col; clicked => { root.command("col","next"); } } }
                 }
@@ -133,5 +138,6 @@ export component AppWindow inherits Window {
         kind <=> root.suite-kind; subject <=> root.suite-title; message <=> root.suite-message;
         email <=> root.suite-email; feedback-status: root.suite-feedback-status; sending: root.suite-sending;
         command(action) => { root.suite-command(action); }
+    }
     }
 }

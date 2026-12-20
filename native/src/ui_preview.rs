@@ -109,6 +109,29 @@ fn renders_native_screens() {
     ui.set_status("Ready".into());
     ui.show().unwrap();
     render(&window, "database-light", 1320, 820);
+    // The global-in-window shortcut must focus the search field, not just toggle state.
+    {
+        use slint::platform::{Key, WindowEvent};
+        ui.window().dispatch_event(WindowEvent::KeyPressed {
+            text: Key::Control.into(),
+        });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "f".into() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: "f".into() });
+        ui.window().dispatch_event(WindowEvent::KeyReleased {
+            text: Key::Control.into(),
+        });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "z".into() });
+        assert_eq!(
+            ui.get_search().as_str(),
+            "z",
+            "search shortcut did not focus the field"
+        );
+        ui.set_search("".into());
+    }
+
     ui.set_dark(true);
     render(&window, "database-dark", 1320, 820);
     ui.set_suite_welcome(true);
