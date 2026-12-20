@@ -1,4 +1,4 @@
-name: Publish signed DadoDatabase draft
+name: Legacy Tauri only - Publish signed DadoDatabase draft
 on:
   workflow_dispatch:
 permissions:

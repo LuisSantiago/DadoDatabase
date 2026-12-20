@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0] Native development preview
+
+- Unified native Dado visual language, welcome, update catalogue and support.
+- Native connection manager, SQL editor, paged grid, history, favorites, transaction controls, CSV/JSON export, and the original Rust database drivers and SSH/Athena code. Advanced graphical schema design, diagrams, inline cell editing, multiple result tabs and full localization are not yet at feature parity.
+- Windows x64 ZIP and configurable unsigned MSIX, Linux x64 DEB and tar.gz, macOS Intel and Apple Silicon DMG.
+- No embedded browser in the native build; legacy workflow remains separate.
+
 ## [0.10.6] - 2026-12-19
 
 - Unify the About window and voluntary bug, suggestion and contact forms; align each request with the TrailBase record schema.

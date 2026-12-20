@@ -1,0 +1,49 @@
+[package]
+name = "dadodatabase"
+version = "0.11.0"
+edition = "2021"
+build = "build.rs"
+rust-version = "1.95"
+[features]
+default = ["native"]
+native = []
+[build-dependencies]
+slint-build = "=1.19.1"
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "accessibility", "compat-1-2", "system-tray", "raw-window-handle-06", "unstable-winit-030"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "process"] }
+dirs = "6"
+tempfile = "3"
+fs2 = "0.4"
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+open = "5"
+semver = "1"
+uuid = { version = "1", features = ["v4"] }
+chrono = "0.4"
+image = { version = "0.25", default-features = false, features = ["png","jpeg","webp","gif"] }
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
+zeroize = "1"
+sqlparser = "0.53"
+tokio-util = { version = "0.7", features = ["compat"] }
+futures-util = "0.3"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "mysql", "postgres", "sqlite", "chrono", "bigdecimal", "uuid", "json"] }
+bigdecimal = "0.4"
+tiberius = { version = "0.12", default-features = false, features = ["tds73", "rustls", "chrono"] }
+ssh2 = { version = "0.9", features = ["vendored-openssl"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+csv = "1"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = true
+codegen-units = 8
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0

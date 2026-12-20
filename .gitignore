@@ -5,3 +5,5 @@ src-tauri/icons/
 *.local
 .env
 .DS_Store
+
+native/target/

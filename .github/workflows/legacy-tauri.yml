@@ -1,0 +1,215 @@
+name: Build DadoDatabase (legacy Tauri, manual only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: msi
+          - os: macos-15
+            target: aarch64-apple-darwin
+            bundles: dmg
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            bundles: dmg
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+    runs-on: ${{ matrix.os }}
+    env:
+      DADO_FEEDBACK_APP_ID: ${{ vars.DADO_FEEDBACK_APP_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev pkg-config libfuse2
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm install
+      - run: npm run tauri -- icon app-icon.svg
+      - run: npm run build
+      - run: node --experimental-strip-types --test tests/schema.test.mts tests/i18n.test.mts tests/preferences.test.mts tests/ddl.test.mts tests/transfer.test.mts tests/sql-workspace.test.mts tests/workspace-tools.test.mts tests/pagination.test.mts
+      - name: Start disposable MariaDB fixture
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name dado-mariadb -p 127.0.0.1:3307:3306 -e MARIADB_ROOT_PASSWORD=dado-ci-root -e MARIADB_DATABASE=sample -e MARIADB_USER=dado -e MARIADB_PASSWORD=dado-ci-fixture mariadb:11.4
+          for i in {1..60}; do if docker exec dado-mariadb mariadb -h127.0.0.1 -udado -pdado-ci-fixture sample -e "SELECT 1" >/dev/null 2>&1; then break; fi; sleep 2; done
+          docker exec dado-mariadb mariadb -uroot -pdado-ci-root -e "CREATE TABLE sample.customers(id INT PRIMARY KEY, name VARCHAR(100)); INSERT INTO sample.customers VALUES(1,'Example');"
+      - name: Start disposable PostgreSQL fixture
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name dado-postgres -p 127.0.0.1:5433:5432 -e POSTGRES_DB=sample -e POSTGRES_USER=dado -e POSTGRES_PASSWORD=dado-ci-fixture postgres:17
+          for i in {1..60}; do if docker exec dado-postgres pg_isready -h 127.0.0.1 -U dado -d sample >/dev/null 2>&1; then break; fi; sleep 2; done
+          docker exec dado-postgres pg_isready -h 127.0.0.1 -U dado -d sample
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
+        env:
+          DADO_MARIADB_TEST: ${{ runner.os == 'Linux' && '1' || '0' }}
+          DADO_POSTGRES_TEST: ${{ runner.os == 'Linux' && '1' || '0' }}
+      - name: Remove disposable MariaDB fixture
+        if: always() && runner.os == 'Linux'
+        run: docker rm -f dado-mariadb dado-postgres || true
+      - run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Package unsigned Windows MSIX
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          STORE_PACKAGE_NAME: ${{ vars.STORE_PACKAGE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+          STORE_PACKAGE_VERSION: ${{ vars.STORE_PACKAGE_VERSION }}
+        run: ./scripts/package-msix-legacy.ps1 -Target ${{ matrix.target }}
+      - name: Upload Windows Store package
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Store-MSIX-DadoDatabase-x64
+          path: store-package/
+          if-no-files-found: error
+      - name: Package portable Windows ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $release = "src-tauri/target/${{ matrix.target }}/release"
+          $dest = Join-Path $release "bundle/portable"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $stage = Join-Path $env:RUNNER_TEMP 'DadoDatabase-portable'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item (Join-Path $release 'dabase.exe') (Join-Path $stage 'DadoDatabase.exe')
+          Copy-Item 'docs/portable.txt' $stage
+          Copy-Item LICENSE $stage
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          Compress-Archive -Path "$stage/*" -DestinationPath (Join-Path $dest "DadoDatabase_${version}_x64_portable.zip") -Force
+          Get-FileHash (Join-Path $dest "DadoDatabase_${version}_x64_portable.zip") -Algorithm SHA256
+      - name: Smoke-test extracted portable EXE
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem "src-tauri/target/${{ matrix.target }}/release/bundle/portable" -Filter *.zip | Select-Object -First 1
+          $dest = Join-Path $env:RUNNER_TEMP 'portable-smoke'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $dest -Force
+          $startup = Join-Path $env:LOCALAPPDATA 'DadoDatabase\startup.log'
+          Remove-Item $startup -ErrorAction SilentlyContinue
+          $process = Start-Process (Join-Path $dest 'DadoDatabase.exe') -PassThru
+          try {
+            for ($i=0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $process.Refresh()
+              if ($process.HasExited) { throw "Portable app exited: $($process.ExitCode)" }
+              if ((Test-Path $startup) -and (Select-String -Path $startup -Pattern "Frontend ready" -Quiet)) { break }
+            }
+            if (!(Test-Path $startup) -or !(Select-String -Path $startup -Pattern "Frontend ready" -Quiet)) { throw "Portable frontend did not start" }
+            Get-Content $startup
+          } finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
+      - name: Install MSI and smoke-test desktop startup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem "src-tauri/target/${{ matrix.target }}/release/bundle/msi" -Filter *.msi | Select-Object -First 1
+          if (!$msi) { throw "MSI not found" }
+          $log = Join-Path $env:RUNNER_TEMP "dadodatabase-msi.log"
+          $install = Start-Process msiexec.exe -ArgumentList @('/i', ('"' + $msi.FullName + '"'), '/qn', '/norestart', '/l*v', ('"' + $log + '"')) -PassThru -Wait
+          if ($install.ExitCode -notin @(0,3010)) { Get-Content $log -Tail 80; throw "MSI installation failed: $($install.ExitCode)" }
+          $app = Get-ChildItem "$env:ProgramFiles\DadoDatabase" -Filter *.exe -Recurse -ErrorAction SilentlyContinue | Where-Object Name -In @('dabase.exe','dadodatabase.exe') | Select-Object -First 1
+          if (!$app) { throw "Installed executable not found" }
+          $startup = Join-Path $env:LOCALAPPDATA "DadoDatabase\startup.log"
+          Remove-Item $startup -ErrorAction SilentlyContinue
+          $process = Start-Process $app.FullName -PassThru
+          try {
+            for ($i=0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $process.Refresh()
+              if ($process.HasExited) { if (Test-Path $startup) { Get-Content $startup }; throw "App exited: $($process.ExitCode)" }
+              if ((Test-Path $startup) -and (Select-String -Path $startup -Pattern "Frontend ready" -Quiet)) { break }
+            }
+            if (!(Test-Path $startup) -or !(Select-String -Path $startup -Pattern "Frontend ready" -Quiet)) { if (Test-Path $startup) { Get-Content $startup }; throw "Frontend did not start" }
+            Get-Content $startup
+          } finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DadoDatabase-${{ matrix.target }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
+            src-tauri/target/${{ matrix.target }}/release/bundle/portable/*.zip
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/DadoDatabase*.AppImage
+          if-no-files-found: error
+      - name: Collect Windows startup diagnostics
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:GITHUB_WORKSPACE 'startup-diagnostics'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $files = @(
+            (Join-Path $env:RUNNER_TEMP 'dadodatabase-msi.log'),
+            (Join-Path $env:LOCALAPPDATA 'DadoDatabase\startup.log')
+          )
+          foreach ($file in $files) {
+            if (Test-Path -LiteralPath $file) {
+              Copy-Item -LiteralPath $file -Destination $dest -Force
+            }
+          }
+      - name: Upload optional Windows startup diagnostics
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-startup-diagnostics
+          path: startup-diagnostics/
+          if-no-files-found: ignore
+
+  publish-preview:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'LuisSantiago/DadoDatabase'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: preview-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: DadoDatabase-*
+          path: release-files
+          merge-multiple: false
+      - name: Publish one unsigned preview per version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}-preview"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Preview already published; assets are immutable."
+            exit 0
+          fi
+          mkdir -p preview
+          find release-files -type f -name 'DadoDatabase*' \( -name '*.msi' -o -name '*.zip' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp -n {} preview/ \;
+          test -n "$(find preview -name 'DadoDatabase*.msi' -print -quit)"
+          test -n "$(find preview -name 'DadoDatabase*portable.zip' -print -quit)"
+          test -n "$(find preview -name 'DadoDatabase*_aarch64.dmg' -print -quit)"
+          test -n "$(find preview -name 'DadoDatabase*_x64.dmg' -print -quit)"
+          test -n "$(find preview -name 'DadoDatabase*.deb' -print -quit)"
+          test -n "$(find preview -name 'DadoDatabase*.AppImage' -print -quit)"
+          (cd preview && sha256sum ./* > SHA256SUMS.txt)
+          gh release create "$tag" preview/* --target "$GITHUB_SHA" --prerelease --title "DadoDatabase $version — unsigned preview" --notes "Test build from GitHub Actions. Windows EXE/MSI are not Authenticode-signed; Smart App Control may block them. Use the browser demo or an isolated VM. No automatic updates in this preview. SHA256SUMS.txt verifies download integrity, not publisher identity."

@@ -1,4 +1,4 @@
-name: Sign Windows preview with SignPath
+name: Legacy Tauri only - Sign Windows preview with SignPath
 on:
   workflow_dispatch:
 permissions:
