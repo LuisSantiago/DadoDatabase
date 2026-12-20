@@ -5,6 +5,7 @@ mod athena;
 mod db;
 #[path = "../../src-tauri/src/feedback.rs"]
 mod feedback;
+mod grid;
 mod navigator;
 #[path = "../../src-tauri/src/sessions.rs"]
 mod sessions;
@@ -33,7 +34,7 @@ use std::{
 include!("backend_types.rs");
 slint::include_modules!();
 const EMPTY: &str = r#"{"profiles":[],"favorites":[],"history":[],"theme":"dark","language":"en"}"#;
-const ROWS: usize = 80;
+const ROWS: usize = 100;
 const COLS: usize = 5;
 fn ss(s: &str) -> SharedString {
     s.into()
@@ -92,6 +93,9 @@ struct State {
     col: usize,
     pending: Option<(String, String)>,
     nav: navigator::Navigator,
+    grid: Option<grid::Grid>,
+    selection: Option<(usize, usize)>,
+    clipboard: Option<arboard::Clipboard>,
 }
 impl State {
     fn write(&mut self, w: Value) -> Result<(), String> {
@@ -113,6 +117,9 @@ fn refresh(ui: &AppWindow, s: &State) {
             .as_array()
             .into_iter()
             .flatten()
+            .filter(|v| {
+                text(v, "profileId") == ui.get_selected().as_str() && !ui.get_selected().is_empty()
+            })
             .map(|v| {
                 ss(if history {
                     text(v, "sql")
@@ -128,33 +135,83 @@ fn refresh(ui: &AppWindow, s: &State) {
         }
     }
 }
+fn reset_grid(ui: &AppWindow, s: &mut State) {
+    s.grid = None;
+    s.selection = None;
+    ui.set_editing_cell(false);
+    ui.set_structure_open(false);
+    ui.set_editor_collapsed(false);
+}
 fn show_result(ui: &AppWindow, s: &mut State) {
     let r = &s.result;
-    let n = r.rows.len();
+    let g = s.grid.as_ref();
+    let n = g.map(|g| g.total(r)).unwrap_or(r.rows.len());
     let c = r.columns.len();
+    let engine = s
+        .profile(ui.get_selected().as_str())
+        .map(|p| text(p, "engine").to_string())
+        .unwrap_or_default();
     s.page = s.page.min(n.saturating_sub(1) / ROWS);
     s.col = s.col.min(c.saturating_sub(1) / COLS);
     let offset = s.page * ROWS;
     let column = s.col * COLS;
+    if s.selection.is_some_and(|(row, col)| row >= n || col >= c) {
+        s.selection = None;
+    }
+    ui.set_column_offset(column as i32);
     ui.set_columns(model(
         r.columns
             .iter()
             .skip(column)
             .take(COLS)
-            .map(|v| ss(v))
+            .enumerate()
+            .map(|(i, v)| {
+                let key = if g
+                    .and_then(|g| g.meta.columns.get(column + i))
+                    .is_some_and(|c| c.pk > 0)
+                {
+                    "⚿ "
+                } else {
+                    ""
+                };
+                let suffix = g
+                    .and_then(|g| g.view.sort.as_ref())
+                    .filter(|(name, _)| name == v)
+                    .map(|(_, desc)| if *desc { " ▼" } else { " ▲" })
+                    .unwrap_or("");
+                format!("{key}{v}{suffix}").into()
+            })
             .collect(),
     ));
     ui.set_rows(model(
-        r.rows
-            .iter()
-            .skip(offset)
-            .take(ROWS)
+        (offset..(offset + ROWS).min(n))
             .map(|row| GridRow {
+                row_id: row as i32,
+                number: (g.map(|g| g.offset).unwrap_or(0) + row + 1) as i32,
+                deleted: g.is_some_and(|g| g.deleted.contains(&row)),
+                added: row >= r.rows.len(),
                 cells: model(
-                    row.iter()
-                        .skip(column)
-                        .take(COLS)
-                        .map(|v| ss(v.as_deref().unwrap_or("NULL")))
+                    (column..(column + COLS).min(c))
+                        .map(|col| {
+                            let value = g
+                                .and_then(|g| g.value(r, row, col))
+                                .or_else(|| {
+                                    r.rows
+                                        .get(row)
+                                        .and_then(|r| r.get(col))
+                                        .map(grid::Value::from)
+                                })
+                                .unwrap_or(grid::Value::Null);
+                            GridCell {
+                                text: ss(value.display()),
+                                null_value: value == grid::Value::Null,
+                                default_value: value == grid::Value::Default,
+                                dirty: g.is_some_and(|g| g.changes.contains_key(&(row, col)))
+                                    || row >= r.rows.len(),
+                                editable: g.is_some_and(|g| g.editable(r, row, col, &engine)),
+                                column_id: col as i32,
+                            }
+                        })
                         .collect(),
                 ),
             })
@@ -162,16 +219,24 @@ fn show_result(ui: &AppWindow, s: &mut State) {
     ));
     ui.set_result_info(
         format!(
-            "{n} rows · {} affected · {} ms{}",
-            r.affected,
+            "{n} {} · {} ms{}",
+            if ui.get_es() { "filas" } else { "rows" },
             r.elapsed_ms,
-            if r.truncated { " · truncated" } else { "" }
+            if r.truncated {
+                if ui.get_es() {
+                    " · resultado parcial"
+                } else {
+                    " · partial result"
+                }
+            } else {
+                ""
+            }
         )
         .into(),
     );
     ui.set_page_info(
         format!(
-            "{}–{} / {n}",
+            "{}-{} / {n}",
             if n == 0 { 0 } else { offset + 1 },
             (offset + ROWS).min(n)
         )
@@ -181,6 +246,80 @@ fn show_result(ui: &AppWindow, s: &mut State) {
     ui.set_next(offset + ROWS < n);
     ui.set_previous_col(s.col > 0);
     ui.set_next_col(column + COLS < c);
+    ui.set_grid_mode(g.is_some());
+    ui.set_structure_rows(model(
+        g.into_iter()
+            .flat_map(|g| g.meta.columns.iter())
+            .map(|c| ColumnInfo {
+                name: ss(&c.name),
+                datatype: ss(&c.typ),
+                primary_key: c.pk > 0,
+                nullable: c.nullable,
+                generated: c.generated || c.identity,
+                defaulted: c.defaulted,
+            })
+            .collect(),
+    ));
+    ui.set_grid_writable(g.is_some_and(|g| g.writable()));
+    ui.set_grid_pending(g.map(|g| g.count()).unwrap_or(0) as i32);
+    ui.set_grid_uncertain(g.is_some_and(|g| g.uncertain));
+    let reason = g.map(|g| g.meta.reason.as_str()).unwrap_or("");
+    ui.set_grid_reason(
+        if ui.get_es() {
+            match reason {
+                "Read-only connection" => {
+                    "Conexión de solo lectura (activa escritura en sus ajustes)"
+                }
+                "Primary key required" => "Solo lectura: se necesita una clave primaria",
+                "Unsupported primary key type" => {
+                    "Solo lectura: tipo de clave primaria no admitido"
+                }
+                "Views/virtual tables are read-only" | "View or nontransactional table" => {
+                    "Solo lectura: vista o tabla no transaccional"
+                }
+                "Column metadata does not match the result" => {
+                    "Solo lectura: las columnas no coinciden con la estructura"
+                }
+                "No writable table metadata" => "Solo lectura: no hay metadatos de edición",
+                "Athena: read-only table browser" => "Athena: explorador de solo lectura",
+                _ => reason,
+            }
+        } else {
+            reason
+        }
+        .into(),
+    );
+    ui.set_grid_previous(g.is_some_and(|g| g.offset > 0));
+    ui.set_grid_next(g.is_some_and(|g| g.has_next));
+    ui.set_filter_active(g.is_some_and(|g| g.view.filter.is_some()));
+    ui.set_filter_label(
+        g.and_then(|g| g.view.filter.as_ref())
+            .map(|(name, v)| format!("{name}: {}", v.display()))
+            .unwrap_or_default()
+            .into(),
+    );
+    ui.set_selected_column_name(
+        s.selection
+            .and_then(|(_, col)| r.columns.get(col))
+            .map(|c| ss(c))
+            .unwrap_or_default(),
+    );
+    ui.set_grid_page(
+        g.map(|g| {
+            format!(
+                "{} {}",
+                if ui.get_es() { "Página" } else { "Page" },
+                g.offset / grid::PAGE + 1
+            )
+        })
+        .unwrap_or_default()
+        .into(),
+    );
+    ui.set_selected_row(s.selection.map(|(r, _)| r as i32).unwrap_or(-1));
+    ui.set_selected_col(s.selection.map(|(_, c)| c as i32).unwrap_or(-1));
+    let selected_column = s.selection.and_then(|(_, c)| g?.meta.columns.get(c));
+    ui.set_can_null(selected_column.is_some_and(|c| c.nullable && c.pk == 0));
+    ui.set_can_default(s.selection.is_some_and(|(row, _)| row >= r.rows.len()));
 }
 fn edit(ui: &AppWindow, p: Option<&Value>) {
     let v = p
@@ -277,15 +416,18 @@ fn select(ui: &AppWindow, s: &mut State, id: &str) {
     } else {
         Some(navigator::Key::connection(id))
     };
+    reset_grid(ui, s);
     s.result = ResultSet::default();
     s.page = 0;
     s.col = 0;
     show_result(ui, s);
     ui.set_panel("query".into());
-    navigator::update_ui(ui, &s.nav, &s.w);
+    refresh(ui, s);
 }
 enum Event {
     Result(Result<ResultSet, String>, String),
+    Table(Result<grid::Loaded, String>),
+    GridSaved(grid::Outcome, Option<Result<grid::Loaded, String>>),
     Catalog(Result<navigator::Catalog, String>),
     Tables(Result<navigator::Tables, String>, String),
     Disconnected(Result<(), String>),
@@ -319,8 +461,62 @@ fn event(ui: &AppWindow, s: &mut State, inbox: &Inbox) -> Result<(), String> {
         navigator::update_ui(ui, &s.nav, &s.w);
     }
     match e {
+        Event::Table(loaded) => {
+            let loaded = loaded?;
+            let new_table = s
+                .grid
+                .as_ref()
+                .is_none_or(|g| g.target != loaded.grid.target);
+            s.result = loaded.result;
+            s.grid = Some(loaded.grid);
+            s.selection = None;
+            s.page = 0;
+            s.col = 0;
+            show_result(ui, s);
+            if new_table {
+                ui.set_editor_collapsed(true);
+                ui.set_structure_open(false);
+            }
+        }
+        Event::GridSaved(outcome, loaded) => match outcome {
+            grid::Outcome::Committed => {
+                let collapsed = ui.get_editor_collapsed();
+                reset_grid(ui, s);
+                s.result = ResultSet::default();
+                s.page = 0;
+                s.col = 0;
+                if let Some(Ok(loaded)) = loaded {
+                    s.result = loaded.result;
+                    s.grid = Some(loaded.grid);
+                    show_result(ui, s);
+                    ui.set_editor_collapsed(collapsed);
+                } else {
+                    show_result(ui, s);
+                    return Err(
+                        "Changes committed. Reload the table to see the updated data.".into(),
+                    );
+                }
+                ui.set_status(if ui.get_es() {
+                    "Cambios guardados".into()
+                } else {
+                    "Changes saved".into()
+                });
+                return Ok(());
+            }
+            grid::Outcome::RolledBack(e) => return Err(format!("No changes committed: {e}")),
+            grid::Outcome::Uncertain(e) => {
+                if let Some(g) = s.grid.as_mut() {
+                    g.uncertain = true;
+                }
+                show_result(ui, s);
+                return Err(format!(
+                    "Save outcome uncertain. Verify the database; do not retry. {e}"
+                ));
+            }
+        },
         Event::Result(r, sql) => {
             let r = r?;
+            reset_grid(ui, s);
             s.result = r;
             s.page = 0;
             s.col = 0;
@@ -369,6 +565,9 @@ fn event(ui: &AppWindow, s: &mut State, inbox: &Inbox) -> Result<(), String> {
             s.nav.selected = Some(navigator::Key::connection(&id));
             ui.set_connection_state("disconnected".into());
             ui.set_object_path("".into());
+            reset_grid(ui, s);
+            s.result = ResultSet::default();
+            show_result(ui, s);
         }
         Event::Tx(r) => {
             let info = r?;
@@ -464,15 +663,66 @@ fn dispatch(
         return Ok(());
     }
     let id = ui.get_selected().to_string();
-    let needs_confirmation = matches!(cmd, "profile-delete" | "transaction")
-        || cmd == "run"
-            && s.profile(&id).is_some_and(|p| {
-                transactions::classify(ui.get_sql().as_str(), text(p, "engine"))
-                    != transactions::Kind::Read
-            });
+    let navigation = matches!(
+        cmd,
+        "tree"
+            | "tree-open"
+            | "open-table"
+            | "grid-refresh"
+            | "grid-page"
+            | "grid-sort"
+            | "grid-filter"
+            | "grid-clear-filter"
+            | "run"
+            | "connect"
+            | "disconnect"
+            | "objects"
+            | "load-database"
+            | "new"
+            | "edit"
+            | "profile-save"
+            | "profile-delete"
+            | "transaction"
+            | "open-sql"
+            | "load-history"
+            | "load-favorite"
+    );
+    if navigation
+        && (ui.get_editing_cell()
+            || s.grid
+                .as_ref()
+                .is_some_and(|g| g.count() > 0 || g.uncertain))
+    {
+        return Err(if ui.get_es() {
+            "Guarda o descarta los cambios antes de continuar."
+        } else {
+            "Save or discard your grid changes first."
+        }
+        .into());
+    }
+    if ui.get_editing_cell()
+        && matches!(
+            cmd,
+            "page" | "col" | "grid-add" | "grid-duplicate" | "grid-delete" | "grid-save" | "export"
+        )
+    {
+        return Err("Apply or cancel the current cell edit first".into());
+    }
+    let needs_confirmation = matches!(
+        cmd,
+        "profile-delete" | "transaction" | "grid-save" | "grid-discard"
+    ) || cmd == "run"
+        && s.profile(&id).is_some_and(|p| {
+            transactions::classify(ui.get_sql().as_str(), text(p, "engine"))
+                != transactions::Kind::Read
+        });
     if needs_confirmation && !confirmed {
         s.pending = Some((cmd.into(), arg.into()));
-        ui.set_confirm_text(ss(if cmd == "run" {
+        ui.set_confirm_text(ss(if cmd=="grid-save" {
+            if ui.get_es() {"Guardar los cambios pendientes en una única transacción. ¿Continuar?"}else{"Save staged changes in one transaction. Continue?"}
+        }else if cmd=="grid-discard"{
+            if ui.get_es(){"Descartar los cambios locales. Si el guardado fue incierto, comprueba los datos antes de volver a editar."}else{"Discard local edits. If the save outcome was uncertain, verify the database before editing again."}
+        }else if cmd == "run" {
             "This SQL may modify data or schema. Review the statement before continuing."
         } else {
             "This action changes the connection or transaction state. Continue?"
@@ -536,6 +786,14 @@ fn dispatch(
                     name,
                     ..
                 } => {
+                    if s.grid
+                        .as_ref()
+                        .is_some_and(|g| grid::Target::from_key(&key).as_ref() != Some(&g.target))
+                    {
+                        reset_grid(ui, s);
+                        s.result = ResultSet::default();
+                        show_result(ui, s);
+                    }
                     let p = s.profile(&target).ok_or("Select a connection")?;
                     let engine = text(p, "engine");
                     ui.set_object_path(
@@ -550,12 +808,265 @@ fn dispatch(
                     ui.set_panel("query".into());
                     navigator::update_ui(ui, &s.nav, &s.w);
                     if cmd == "tree-open" {
-                        return dispatch(ui, s, rt, sessions, inbox, "run", "", false);
+                        return dispatch(
+                            ui,
+                            s,
+                            rt,
+                            sessions,
+                            inbox,
+                            "open-table",
+                            &key.encode(),
+                            false,
+                        );
                     }
                 }
                 navigator::Key::Notice { .. } => {}
             }
             navigator::update_ui(ui, &s.nav, &s.w);
+        }
+        "open-table" | "grid-refresh" | "grid-page" | "grid-sort" | "grid-filter"
+        | "grid-clear-filter" | "grid-save" => {
+            if ui.get_tx_state() != "none" {
+                return Err("Resolve the manual transaction before using the table editor".into());
+            }
+            let v = s.profile(&id).ok_or("Select a connection")?;
+            let p: Profile = serde_json::from_value(v.clone()).map_err(err)?;
+            let use_saved = flag(v, "remember");
+            let secret_for = || Secrets {
+                password: s
+                    .secrets
+                    .get(&id)
+                    .map(|s| s.password.clone())
+                    .unwrap_or_default(),
+                ssh_password: s
+                    .secrets
+                    .get(&id)
+                    .map(|s| s.ssh_password.clone())
+                    .unwrap_or_default(),
+            };
+            let secret = secret_for();
+            let reload_secret = secret_for();
+            if cmd == "open-table" {
+                ui.set_filter_text("".into());
+            }
+            let target = if cmd == "open-table" {
+                let key = navigator::Key::decode(arg)?;
+                if !s.nav.valid(&key) || key.profile() != id {
+                    return Err("Invalid table selection".into());
+                }
+                grid::Target::from_key(&key).ok_or("Select a table")?
+            } else {
+                s.grid.as_ref().ok_or("Open a table first")?.target.clone()
+            };
+            let mut view = if cmd == "open-table" {
+                grid::View::default()
+            } else {
+                s.grid.as_ref().ok_or("Open a table first")?.view.clone()
+            };
+            if cmd == "grid-sort" {
+                let col = arg.parse::<usize>().map_err(err)?;
+                let name = s
+                    .result
+                    .columns
+                    .get(col)
+                    .ok_or("Invalid sort column")?
+                    .clone();
+                view.sort = match view.sort {
+                    Some((old, false)) if old == name => Some((name, true)),
+                    Some((old, true)) if old == name => None,
+                    _ => Some((name, false)),
+                };
+            } else if cmd == "grid-filter" {
+                let col = s.selection.ok_or("Select a column by clicking a cell")?.1;
+                let name = s
+                    .result
+                    .columns
+                    .get(col)
+                    .ok_or("Invalid filter column")?
+                    .clone();
+                view.filter = Some((
+                    name,
+                    if arg == "null" {
+                        grid::Value::Null
+                    } else {
+                        grid::Value::Text(ui.get_filter_text().to_string())
+                    },
+                ));
+            } else if cmd == "grid-clear-filter" {
+                view.filter = None;
+                ui.set_filter_text("".into());
+            }
+            let offset = if matches!(
+                cmd,
+                "open-table" | "grid-sort" | "grid-filter" | "grid-clear-filter"
+            ) {
+                0
+            } else {
+                let g = s.grid.as_ref().unwrap();
+                if cmd == "grid-page" {
+                    if arg == "prev" {
+                        g.offset.saturating_sub(grid::PAGE)
+                    } else if g.has_next {
+                        g.offset + grid::PAGE
+                    } else {
+                        g.offset
+                    }
+                } else {
+                    g.offset
+                }
+            };
+            let weak = ui.as_weak();
+            let inbox = inbox.clone();
+            let batch = if cmd == "grid-save" {
+                let g = s.grid.as_ref().unwrap();
+                if g.count() == 0 {
+                    return Ok(());
+                }
+                Some((g.clone(), g.statements(&s.result, &p.engine)?))
+            } else {
+                None
+            };
+            ui.set_busy(true);
+            rt.spawn(async move {
+                let e = if let Some((g, sql)) = batch {
+                    let outcome = grid::save(&p, secret, use_saved, &g, sql).await;
+                    let loaded = if matches!(outcome, grid::Outcome::Committed) {
+                        Some(
+                            grid::load_view(&p, reload_secret, use_saved, target, offset, view)
+                                .await,
+                        )
+                    } else {
+                        None
+                    };
+                    Event::GridSaved(outcome, loaded)
+                } else {
+                    Event::Table(grid::load_view(&p, secret, use_saved, target, offset, view).await)
+                };
+                send(weak, inbox, e, None);
+            });
+        }
+        "cell-select" | "cell-edit" => {
+            let (row, col) = arg.split_once(':').ok_or("Invalid cell")?;
+            let row = row.parse::<usize>().map_err(err)?;
+            let col = col.parse::<usize>().map_err(err)?;
+            if ui.get_editing_cell() {
+                return Ok(());
+            }
+            if row
+                >= s.grid
+                    .as_ref()
+                    .map(|g| g.total(&s.result))
+                    .unwrap_or(s.result.rows.len())
+                || col >= s.result.columns.len()
+            {
+                return Ok(());
+            }
+            s.selection = Some((row, col));
+            if cmd == "cell-edit" {
+                let engine = s.profile(&id).map(|p| text(p, "engine")).unwrap_or("");
+                if let Some(g) = s
+                    .grid
+                    .as_ref()
+                    .filter(|g| g.editable(&s.result, row, col, engine))
+                {
+                    let v = g.value(&s.result, row, col).unwrap();
+                    ui.set_edit_text(if let grid::Value::Text(v) = v {
+                        v.into()
+                    } else {
+                        "".into()
+                    });
+                    ui.set_editing_cell(true);
+                }
+            }
+            ui.set_selected_row(row as i32);
+            ui.set_selected_col(col as i32);
+            ui.set_selected_column_name(ss(&s.result.columns[col]));
+            ui.set_can_null(
+                s.grid
+                    .as_ref()
+                    .and_then(|g| g.meta.columns.get(col))
+                    .is_some_and(|c| c.nullable && c.pk == 0),
+            );
+            ui.set_can_default(row >= s.result.rows.len());
+        }
+        "cell-accept" | "cell-null" | "cell-default" | "cell-cancel" => {
+            if cmd == "cell-cancel" {
+                ui.set_editing_cell(false);
+                return Ok(());
+            }
+            if !ui.get_editing_cell() {
+                return Ok(());
+            }
+            let (row, col) = s.selection.ok_or("Select a cell")?;
+            let engine = s
+                .profile(&id)
+                .map(|p| text(p, "engine").to_string())
+                .unwrap_or_default();
+            let g = s.grid.as_mut().ok_or("Open a table")?;
+            let v = match cmd {
+                "cell-null" => grid::Value::Null,
+                "cell-default" => grid::Value::Default,
+                _ => grid::Value::Text(ui.get_edit_text().to_string()),
+            };
+            g.set(&s.result, row, col, &engine, v)?;
+            ui.set_editing_cell(false);
+            show_result(ui, s);
+        }
+        "grid-add" | "grid-duplicate" | "grid-delete" => {
+            let engine = s
+                .profile(&id)
+                .map(|p| text(p, "engine").to_string())
+                .unwrap_or_default();
+            let g = s.grid.as_mut().ok_or("Open a table first")?;
+            let row = match cmd {
+                "grid-add" => s.result.rows.len() + g.add()?,
+                "grid-duplicate" => {
+                    s.result.rows.len()
+                        + g.duplicate(&s.result, s.selection.ok_or("Select a row")?.0, &engine)?
+                }
+                _ => {
+                    let row = s.selection.ok_or("Select a row")?.0;
+                    g.delete(&s.result, row, &engine)?;
+                    row.min(g.total(&s.result).saturating_sub(1))
+                }
+            };
+            s.selection = Some((row, 0));
+            s.page = row / ROWS;
+            s.col = 0;
+            show_result(ui, s);
+        }
+        "grid-discard" => {
+            ui.set_editing_cell(false);
+            if s.grid.as_ref().is_some_and(|g| g.uncertain) {
+                reset_grid(ui, s);
+                s.result = ResultSet::default();
+            } else if let Some(g) = s.grid.as_mut() {
+                g.clear();
+            }
+            s.selection = None;
+            show_result(ui, s);
+        }
+        "copy-cell" => {
+            let (row, col) = s.selection.ok_or("Select a cell")?;
+            let value = s
+                .grid
+                .as_ref()
+                .and_then(|g| g.value(&s.result, row, col))
+                .or_else(|| s.result.rows.get(row)?.get(col).map(grid::Value::from))
+                .ok_or("Cell not found")?;
+            if s.clipboard.is_none() {
+                s.clipboard = Some(arboard::Clipboard::new().map_err(err)?);
+            }
+            s.clipboard
+                .as_mut()
+                .unwrap()
+                .set_text(value.display())
+                .map_err(err)?;
+            ui.set_status(if ui.get_es() {
+                "Celda copiada".into()
+            } else {
+                "Cell copied".into()
+            });
         }
         "new" => {
             if ui.get_tx_state() != "none" {
@@ -604,6 +1115,7 @@ fn dispatch(
             }
             s.write(w)?;
             navigator::update_ui(ui, &s.nav, &s.w);
+            show_result(ui, s);
         }
         "profile-save" => {
             let (p, secret) = draft(ui, s)?;
@@ -667,6 +1179,54 @@ fn dispatch(
             };
             show_result(ui, s);
         }
+        "open-sql" => {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("SQL", &["sql"])
+                .pick_file()
+            {
+                if std::fs::metadata(&path).map_err(err)?.len() > 4 * 1024 * 1024 {
+                    return Err("SQL file is larger than 4 MB".into());
+                }
+                let sql = std::fs::read_to_string(path).map_err(err)?;
+                ui.set_sql(sql.trim_start_matches('\u{feff}').into());
+            }
+        }
+        "save-sql" => {
+            if let Some(path) = rfd::FileDialog::new()
+                .set_file_name("query.sql")
+                .add_filter("SQL", &["sql"])
+                .save_file()
+            {
+                atomic(&path, ui.get_sql().as_str())?;
+            }
+        }
+        "copy-row" => {
+            let (row, _) = s.selection.ok_or("Select a row")?;
+            let values = (0..s.result.columns.len())
+                .map(|col| {
+                    s.grid
+                        .as_ref()
+                        .and_then(|g| g.value(&s.result, row, col))
+                        .or_else(|| s.result.rows.get(row)?.get(col).map(grid::Value::from))
+                        .map(|v| v.display().to_owned())
+                        .unwrap_or_default()
+                })
+                .collect::<Vec<_>>();
+            let mut writer = csv::WriterBuilder::new()
+                .delimiter(b'\t')
+                .from_writer(Vec::new());
+            writer.write_record(values).map_err(err)?;
+            let tsv = String::from_utf8(writer.into_inner().map_err(err)?).map_err(err)?;
+            if s.clipboard.is_none() {
+                s.clipboard = Some(arboard::Clipboard::new().map_err(err)?);
+            }
+            s.clipboard.as_mut().unwrap().set_text(tsv).map_err(err)?;
+            ui.set_status(if ui.get_es() {
+                "Fila copiada".into()
+            } else {
+                "Row copied".into()
+            });
+        }
         "favorite" => {
             let mut w = s.w.clone();
             if !w["favorites"].is_array() {
@@ -684,12 +1244,24 @@ fn dispatch(
             } else {
                 "history"
             };
-            if let Some(v) = s.w[key].get(i) {
+            if let Some(v) = s.w[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|v| text(v, "profileId") == id)
+                .nth(i)
+            {
                 ui.set_sql(ss(text(v, "sql")));
                 ui.set_panel("query".into());
             }
         }
         "export" => {
+            if s.grid
+                .as_ref()
+                .is_some_and(|g| g.count() > 0 || g.uncertain)
+            {
+                return Err("Save or discard changes before exporting".into());
+            }
             if let Some(p) = rfd::FileDialog::new()
                 .set_file_name(if arg == "csv" {
                     "results.csv"
@@ -725,6 +1297,10 @@ fn dispatch(
                 {
                     return dispatch(ui, s, rt, sessions, inbox, "load-database", &db, false);
                 }
+            }
+            if matches!(cmd, "run" | "connect" | "disconnect" | "transaction") {
+                reset_grid(ui, s);
+                show_result(ui, s);
             }
             let v = s.profile(&id).ok_or("Select a connection")?;
             let p: Profile = serde_json::from_value(v.clone()).map_err(err)?;
@@ -866,6 +1442,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         col: 0,
         pending: None,
         nav: navigator::Navigator::default(),
+        grid: None,
+        selection: None,
+        clipboard: None,
     }));
     refresh(&ui, &state.borrow());
     ui.set_ready(true);
@@ -909,9 +1488,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = ui.as_weak();
     ui.window().on_close_requested(move || {
         if let Some(ui) = weak.upgrade() {
-            if ui.get_busy() || ui.get_tx_state() != "none" {
+            if ui.get_busy()
+                || ui.get_tx_state() != "none"
+                || ui.get_grid_pending() > 0
+                || ui.get_editing_cell()
+                || ui.get_grid_uncertain()
+            {
                 ui.set_status(
-                    "Finish the operation or resolve the transaction before closing.".into(),
+                    "Save/discard edits or resolve the transaction before closing.".into(),
                 );
                 return slint::CloseRequestResponse::KeepWindowShown;
             }

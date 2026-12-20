@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0] Native development preview
+
+- Editable table browser with staged cell updates, new and duplicated rows, deletion/restore, NULL and DEFAULT controls, and pending-cell highlighting.
+- Atomic batch save with primary-key predicates, original-value conflict detection, schema revalidation and exactly-one affected-row checks. Unverified outcomes disable retries.
+- Server-side pages, column sorting and typed filters, structure inspection, copy cell/row, SQL file opening and saving, and connection-scoped history/favorites.
+- Data-first collapsible editor, dark/light themes, keyboard shortcuts and improved compact layout.
+- SQLite edit, rollback, schema, pagination and filter tests; MariaDB and PostgreSQL disposable integration fixtures on Linux CI.
+
 ## [0.11.2] Native development preview
 
 - Unified expandable connection/database/schema tree; table and view names are displayed without database or schema prefixes.

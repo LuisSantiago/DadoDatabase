@@ -82,6 +82,17 @@ impl Session {
         };
         Ok(Self{driver,_tunnel:tunnel,read_only:p.read_only})
     }
+    #[allow(dead_code)]
+    pub async fn execute_grid_mutation(&mut self, sql: &str) -> Result<u64, String> {
+        if self.read_only { return Err("Read-only connection".into()); }
+        match &mut self.driver {
+            Driver::Sqlite(c) => sqlx::query(sql).execute(&mut *c).await.map(|r|r.rows_affected()).map_err(err),
+            Driver::Postgres(c) => sqlx::query(sql).execute(&mut *c).await.map(|r|r.rows_affected()).map_err(err),
+            Driver::Mysql(c) => sqlx::query(sql).execute(&mut *c).await.map(|r|r.rows_affected()).map_err(err),
+            Driver::Mssql(c) => c.execute(sql, &[]).await.map(|r|r.total()).map_err(err),
+            Driver::Athena(_) => Err("Athena grid is read-only".into()),
+        }
+    }
     pub async fn query(&mut self,sql:&str,max:usize)->Result<ResultSet,String>{
         match &mut self.driver{
             Driver::Athena(c)=>c.query(sql,max).await,
@@ -116,6 +127,10 @@ impl Session {
                             tiberius::ColumnData::F32(x)=>x.map(|v|v.to_string()),
                             tiberius::ColumnData::F64(x)=>x.map(|v|v.to_string()),
                             tiberius::ColumnData::Bit(x)=>x.map(|v|v.to_string()),
+                            tiberius::ColumnData::Guid(x)=>x.map(|v|v.to_string()),
+                            tiberius::ColumnData::Numeric(x)=>x.map(|v|bigdecimal::BigDecimal::new(v.value().into(),i64::from(v.scale())).to_string()),
+                            tiberius::ColumnData::Xml(x)=>x.map(|v|v.to_string()),
+                            tiberius::ColumnData::DateTime(None)|tiberius::ColumnData::SmallDateTime(None)|tiberius::ColumnData::DateTime2(None)|tiberius::ColumnData::DateTimeOffset(None)|tiberius::ColumnData::Time(None)|tiberius::ColumnData::Date(None)=>None,
                             other=>Some(format!("{other:?}"))
                         }).collect();
                         result.rows.push(values);

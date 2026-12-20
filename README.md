@@ -19,9 +19,9 @@ A lightweight, cross-platform SQL client built with Rust and Tauri.</p>
   <a href="https://github.com/LuisSantiago/DadoDatabase/issues/new/choose"><img alt="Bugs and suggestions" src="https://img.shields.io/badge/Bugs%20%26%20suggestions-GitHub-4E4E4D?style=for-the-badge&logo=github"></a>
 </p>
 
-## Native Slint development preview (0.11.2)
+## Native desktop development preview (0.12.0)
 
-The default desktop workflow now builds a native Rust/Slint application for Windows x64, Linux x64 and macOS Intel/Apple Silicon without WebView. This is a test preview, not a feature-complete replacement. Native connection tree with expandable databases, schemas, tables and views, SQL editor, paged grid, history, favorites, transaction controls, CSV/JSON export, and the original Rust database drivers and SSH/Athena code. Advanced graphical schema design, diagrams, inline cell editing, multiple result tabs and full localization are not yet at feature parity.
+The default desktop workflow now builds a native Rust/Slint application for Windows x64, Linux x64 and macOS Intel/Apple Silicon without WebView. This is a test preview, not a feature-complete replacement. Native connection tree, SQL editor, transactional inline table editing with pending changes, inserts, duplicates and deletes, server-side pagination, sorting and filters, column structure, SQL files, connection-scoped history and favorites, transaction controls and CSV/JSON export. Editing requires a writable transactional table with supported data types and a primary key; views and arbitrary SQL query results remain read-only. Advanced graphical schema design, diagrams, multiple result tabs and full localization are not yet at feature parity.
 
 [Native build artifacts](https://github.com/LuisSantiago/DadoDatabase/actions/workflows/build.yml) · [Native migration and update notes](docs/native.md). The existing legacy downloads are unchanged.
 

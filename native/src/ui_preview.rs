@@ -136,40 +136,55 @@ fn renders_native_screens() {
         "stock".into(),
         "price".into(),
     ]));
-    ui.set_rows(model(vec![
-        GridRow {
-            cells: model(vec![
-                "1".into(),
-                "Notebook".into(),
-                "Office".into(),
-                "24".into(),
-                "4.90".into(),
-            ]),
-        },
-        GridRow {
-            cells: model(vec![
-                "2".into(),
-                "Desk lamp".into(),
-                "Home".into(),
-                "10".into(),
-                "19.99".into(),
-            ]),
-        },
-        GridRow {
-            cells: model(vec![
-                "3".into(),
-                "Keyboard".into(),
-                "Tech".into(),
-                "18".into(),
-                "36.00".into(),
-            ]),
-        },
-    ]));
+    ui.set_grid_mode(true);
+    ui.set_grid_writable(true);
+    ui.set_grid_pending(1);
+    ui.set_grid_page("Page 1".into());
+    ui.set_selected_row(1);
+    ui.set_selected_col(3);
+    ui.set_selected_column_name("stock".into());
+    ui.set_rows(model(
+        [
+            ["1", "Notebook", "Office", "24", "4.90"],
+            ["2", "Desk lamp", "Home", "12", "19.99"],
+            ["3", "Keyboard", "Tech", "18", "36.00"],
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(row, values)| GridRow {
+            row_id: row as i32,
+            number: row as i32 + 1,
+            deleted: false,
+            added: false,
+            cells: model(
+                values
+                    .into_iter()
+                    .enumerate()
+                    .map(|(col, v)| crate::GridCell {
+                        text: v.into(),
+                        null_value: false,
+                        default_value: false,
+                        dirty: row == 1 && col == 3,
+                        editable: col != 0,
+                        column_id: col as i32,
+                    })
+                    .collect(),
+            ),
+        })
+        .collect(),
+    ));
     ui.set_result_info("3 rows · 2 ms".into());
     ui.set_page_info("1–3 / 3".into());
     ui.set_status("Ready".into());
     ui.show().unwrap();
     render(&window, "database-light", 1320, 820);
+    ui.set_edit_text("12".into());
+    ui.set_editing_cell(true);
+    render(&window, "database-editing", 1320, 820);
+    ui.set_editing_cell(false);
+    ui.set_editor_collapsed(true);
+    render(&window, "database-data", 1320, 820);
+    ui.set_editor_collapsed(false);
     // The global-in-window shortcut must focus the search field, not just toggle state.
     {
         use slint::platform::{Key, WindowEvent};
@@ -195,7 +210,9 @@ fn renders_native_screens() {
 
     ui.set_dark(true);
     render(&window, "database-dark", 1320, 820);
+    ui.set_editor_collapsed(true);
     render(&window, "database-compact", 900, 600);
+    ui.set_editor_collapsed(false);
     ui.set_search("productos".into());
     navigator::update_ui(&ui, &nav, &profiles);
     render(&window, "database-search", 1320, 820);
@@ -241,5 +258,55 @@ fn renders_native_screens() {
     }
     let log = calls.borrow();
     assert!(log.iter().any(|(cmd,key)|cmd=="tree-open" && matches!(navigator::Key::decode(key).unwrap(),navigator::Key::Object{name,..} if name=="clientes")), "{log:?}");
+    drop(log);
+    let cell_calls = Rc::new(RefCell::new(Vec::<String>::new()));
+    let record = cell_calls.clone();
+    let weak = ui.as_weak();
+    ui.on_command(move |cmd, arg| {
+        if let Some(ui) = weak.upgrade() {
+            if cmd == "cell-select" || cmd == "cell-edit" {
+                record.borrow_mut().push(format!("{cmd}:{arg}"));
+                let (r, c) = arg.split_once(':').unwrap();
+                ui.set_selected_row(r.parse().unwrap());
+                ui.set_selected_col(c.parse().unwrap());
+                if cmd == "cell-edit" {
+                    ui.set_edit_text("12".into());
+                    ui.set_editing_cell(true);
+                }
+            } else if cmd == "cell-accept" {
+                record
+                    .borrow_mut()
+                    .push(format!("accept:{}", ui.get_edit_text()));
+                ui.set_editing_cell(false);
+            }
+        }
+    });
+    let position = slint::LogicalPosition::new(960., 584.);
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    for _ in 0..2 {
+        ui.window().dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+        ui.window().dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
+    }
+    assert!(
+        cell_calls.borrow().iter().any(|v| v == "cell-edit:1:3"),
+        "{:?}",
+        cell_calls.borrow()
+    );
+    assert!(ui.get_editing_cell());
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: slint::platform::Key::Return.into(),
+    });
+    assert!(
+        cell_calls.borrow().iter().any(|v| v == "accept:12"),
+        "{:?}",
+        cell_calls.borrow()
+    );
     ui.hide().unwrap();
 }
