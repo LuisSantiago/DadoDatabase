@@ -3,7 +3,7 @@
 use crate::*;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PlatformError, WindowAdapter};
-use slint::{ComponentHandle, ModelRc, PhysicalSize, Rgb8Pixel, SharedString, VecModel};
+use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
 use std::rc::Rc;
 
 struct PreviewPlatform(Rc<MinimalSoftwareWindow>);
@@ -47,27 +47,88 @@ fn renders_native_screens() {
     ui.set_dark(false);
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_ready(true);
-    ui.set_profiles(model(vec![
-        ProfileRow {
-            id: "1".into(),
-            title: "Desarrollo local".into(),
-            subtitle: "sqlite · demo.sqlite".into(),
-        },
-        ProfileRow {
-            id: "2".into(),
-            title: "Inventario".into(),
-            subtitle: "postgres · inventory".into(),
-        },
-    ]));
-    ui.set_objects(model(vec![
-        "products".into(),
-        "customers".into(),
-        "orders".into(),
-    ]));
+    let profiles = json!({"profiles":[
+        {"id":"1","name":"Desarrollo local","engine":"mysql","database":"inventario"},
+        {"id":"2","name":"Producción","engine":"postgres","database":"warehouse"},
+        {"id":"3","name":"Base local","engine":"sqlite","database":"demo.sqlite"}
+    ]});
+    let mut nav = navigator::Navigator::default();
+    let mut catalog = navigator::Catalog::default();
+    catalog.default_database = Some("inventario".into());
+    let mut tables = navigator::Tables::default();
+    tables.schemas.insert(
+        "".into(),
+        vec![
+            navigator::Object {
+                name: "categorias".into(),
+                view: false,
+            },
+            navigator::Object {
+                name: "clientes".into(),
+                view: false,
+            },
+            navigator::Object {
+                name: "pedidos".into(),
+                view: false,
+            },
+            navigator::Object {
+                name: "productos".into(),
+                view: false,
+            },
+            navigator::Object {
+                name: "stock".into(),
+                view: false,
+            },
+            navigator::Object {
+                name: "ventas_mensuales".into(),
+                view: true,
+            },
+        ],
+    );
+    catalog.databases.insert("inventario".into(), Some(tables));
+    catalog.databases.insert("contabilidad".into(), None);
+    catalog.databases.insert("usuarios".into(), None);
+    nav.set_catalog("1", catalog);
+    nav.states.insert("1".into(), "connected".into());
+    nav.selected = Some(navigator::Key::Object {
+        profile: "1".into(),
+        database: "inventario".into(),
+        schema: "".into(),
+        name: "productos".into(),
+    });
+    // A second open connection demonstrates a real schema hierarchy.
+    let mut pg = navigator::Catalog::default();
+    pg.default_database = Some("warehouse".into());
+    let mut pg_tables = navigator::Tables::default();
+    pg_tables.schemas.insert(
+        "public".into(),
+        vec![
+            navigator::Object {
+                name: "eventos".into(),
+                view: false,
+            },
+            navigator::Object {
+                name: "productos".into(),
+                view: false,
+            },
+        ],
+    );
+    pg_tables.schemas.insert(
+        "auditoria".into(),
+        vec![navigator::Object {
+            name: "eventos".into(),
+            view: false,
+        }],
+    );
+    pg.databases.insert("warehouse".into(), Some(pg_tables));
+    nav.set_catalog("2", pg);
+    nav.states.insert("2".into(), "connected".into());
+    navigator::update_ui(&ui, &nav, &profiles);
     ui.set_selected("1".into());
     ui.set_connection_name("Desarrollo local".into());
-    ui.set_connection_state("Connected".into());
-    ui.set_sql("SELECT id, name, category, stock, price\nFROM products\nORDER BY name;".into());
+    ui.set_connection_state("connected".into());
+    ui.set_object_path("inventario  ›  productos".into());
+    ui.set_sql("SELECT * FROM `inventario`.`productos` LIMIT 100;".into());
     ui.set_columns(model(vec![
         "id".into(),
         "name".into(),
@@ -134,8 +195,51 @@ fn renders_native_screens() {
 
     ui.set_dark(true);
     render(&window, "database-dark", 1320, 820);
+    render(&window, "database-compact", 900, 600);
+    ui.set_search("productos".into());
+    navigator::update_ui(&ui, &nav, &profiles);
+    render(&window, "database-search", 1320, 820);
+    ui.set_search("".into());
+    navigator::update_ui(&ui, &nav, &profiles);
     ui.set_suite_welcome(true);
     ui.set_suite_update("No hay paquetes nativos compatibles en el catálogo.".into());
     render(&window, "database-welcome", 1320, 820);
+    ui.set_suite_welcome(false);
+    render(&window, "database-interaction", 1320, 820);
+    // Verify that selecting a row does not recreate the list and swallow the
+    // double click used to open a table.
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let calls = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
+    let recorded = calls.clone();
+    let nav = Rc::new(RefCell::new(nav));
+    let nav_copy = nav.clone();
+    let weak = ui.as_weak();
+    ui.on_command(move |cmd, arg| {
+        if cmd == "tree" || cmd == "tree-open" {
+            recorded
+                .borrow_mut()
+                .push((cmd.to_string(), arg.to_string()));
+            if let Some(ui) = weak.upgrade() {
+                let mut nav = nav_copy.borrow_mut();
+                nav.selected = Some(navigator::Key::decode(arg.as_str()).unwrap());
+                navigator::update_ui(&ui, &nav, &profiles);
+            }
+        }
+    });
+    let position = slint::LogicalPosition::new(122., 346.);
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    for _ in 0..2 {
+        ui.window().dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+        ui.window().dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
+    }
+    let log = calls.borrow();
+    assert!(log.iter().any(|(cmd,key)|cmd=="tree-open" && matches!(navigator::Key::decode(key).unwrap(),navigator::Key::Object{name,..} if name=="clientes")), "{log:?}");
     ui.hide().unwrap();
 }

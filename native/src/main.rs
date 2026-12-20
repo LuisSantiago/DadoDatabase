@@ -5,6 +5,7 @@ mod athena;
 mod db;
 #[path = "../../src-tauri/src/feedback.rs"]
 mod feedback;
+mod navigator;
 #[path = "../../src-tauri/src/sessions.rs"]
 mod sessions;
 mod suite_native;
@@ -90,6 +91,7 @@ struct State {
     page: usize,
     col: usize,
     pending: Option<(String, String)>,
+    nav: navigator::Navigator,
 }
 impl State {
     fn write(&mut self, w: Value) -> Result<(), String> {
@@ -105,20 +107,7 @@ impl State {
     }
 }
 fn refresh(ui: &AppWindow, s: &State) {
-    let q = ui.get_search().to_lowercase();
-    ui.set_profiles(model(
-        s.w["profiles"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|p| text(p, "name").to_lowercase().contains(&q))
-            .map(|p| ProfileRow {
-                id: ss(text(p, "id")),
-                title: ss(text(p, "name")),
-                subtitle: format!("{} · {}", text(p, "engine"), text(p, "database")).into(),
-            })
-            .collect(),
-    ));
+    navigator::update_ui(ui, &s.nav, &s.w);
     for (key, history) in [("history", true), ("favorites", false)] {
         let rows = s.w[key]
             .as_array()
@@ -271,27 +260,35 @@ fn draft(ui: &AppWindow, s: &State) -> Result<(Value, Secrets), String> {
     Ok((p, secrets))
 }
 fn select(ui: &AppWindow, s: &mut State, id: &str) {
+    if ui.get_selected().as_str() == id {
+        return;
+    }
     ui.set_selected(ss(id));
     ui.set_connection_name(
         s.profile(id)
             .map(|p| ss(text(p, "name")))
             .unwrap_or_default(),
     );
-    ui.set_connection_state("Disconnected".into());
+    ui.set_connection_state(ss(s.nav.status(id)));
     ui.set_tx_state("none".into());
-    ui.set_objects(model(vec![]));
+    ui.set_object_path("".into());
+    s.nav.selected = if id.is_empty() {
+        None
+    } else {
+        Some(navigator::Key::connection(id))
+    };
     s.result = ResultSet::default();
     s.page = 0;
     s.col = 0;
     show_result(ui, s);
     ui.set_panel("query".into());
-}
-fn objects_sql(engine: &str) -> &'static str {
-    match engine{"sqlite"=>"SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name","postgres"=>"SELECT table_schema||'.'||table_name FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema') ORDER BY 1","mysql"|"mariadb"=>"SELECT CONCAT(TABLE_SCHEMA,'.',TABLE_NAME) FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() ORDER BY 1","mssql"=>"SELECT TABLE_SCHEMA+'.'+TABLE_NAME FROM INFORMATION_SCHEMA.TABLES ORDER BY 1",_=>"SHOW TABLES"}
+    navigator::update_ui(ui, &s.nav, &s.w);
 }
 enum Event {
-    Result(Result<ResultSet, String>, bool, String),
-    Status(Result<(), String>, String),
+    Result(Result<ResultSet, String>, String),
+    Catalog(Result<navigator::Catalog, String>),
+    Tables(Result<navigator::Tables, String>, String),
+    Disconnected(Result<(), String>),
     Tx(Result<transactions::Info, String>),
     Saved(Result<(), String>, Value, Secrets),
     Deleted(Result<(), String>, String),
@@ -314,39 +311,64 @@ fn event(ui: &AppWindow, s: &mut State, inbox: &Inbox) -> Result<(), String> {
     };
     ui.set_busy(false);
     if let Some((connection, tx)) = snapshot {
+        s.nav
+            .states
+            .insert(ui.get_selected().to_string(), connection.clone());
         ui.set_connection_state(connection.into());
         ui.set_tx_state(tx.into());
+        navigator::update_ui(ui, &s.nav, &s.w);
     }
     match e {
-        Event::Result(r, objects, sql) => {
+        Event::Result(r, sql) => {
             let r = r?;
-            ui.set_connection_state("Connected".into());
-            if objects {
-                ui.set_objects(model(
-                    r.rows
-                        .iter()
-                        .filter_map(|row| row.first()?.as_ref().map(|v| ss(v)))
-                        .collect(),
-                ));
-            } else {
-                s.result = r;
-                s.page = 0;
-                s.col = 0;
-                show_result(ui, s);
-                let mut w = s.w.clone();
-                if !w["history"].is_array() {
-                    w["history"] = json!([])
+            s.result = r;
+            s.page = 0;
+            s.col = 0;
+            show_result(ui, s);
+            let mut w = s.w.clone();
+            if !w["history"].is_array() {
+                w["history"] = json!([])
+            }
+            let a = w["history"].as_array_mut().unwrap();
+            a.insert(0,json!({"id":uuid::Uuid::new_v4().to_string(),"profileId":ui.get_selected().as_str(),"sql":sql,"date":chrono::Utc::now().to_rfc3339(),"ok":true}));
+            a.truncate(500);
+            s.write(w)?;
+            refresh(ui, s);
+        }
+        Event::Catalog(r) => {
+            let id = ui.get_selected().to_string();
+            match r {
+                Ok(catalog) => s.nav.set_catalog(&id, catalog),
+                Err(e) => {
+                    // A failed discovery must not leave the root visually open
+                    // with no content. The user can retry by clicking it.
+                    s.nav.open.remove(&navigator::Key::connection(&id));
+                    navigator::update_ui(ui, &s.nav, &s.w);
+                    return Err(e);
                 }
-                let a = w["history"].as_array_mut().unwrap();
-                a.insert(0,json!({"id":uuid::Uuid::new_v4().to_string(),"profileId":ui.get_selected().as_str(),"sql":sql,"date":chrono::Utc::now().to_rfc3339(),"ok":true}));
-                a.truncate(500);
-                s.write(w)?;
-                refresh(ui, s);
             }
         }
-        Event::Status(r, state) => {
+        Event::Tables(r, database) => {
+            let id = ui.get_selected().to_string();
+            match r {
+                Ok(tables) => s.nav.store_tables(&id, &database, tables),
+                Err(e) => {
+                    s.nav.open.remove(&navigator::Key::Database {
+                        profile: id.clone(),
+                        database,
+                    });
+                    navigator::update_ui(ui, &s.nav, &s.w);
+                    return Err(e);
+                }
+            }
+        }
+        Event::Disconnected(r) => {
             r?;
-            ui.set_connection_state(state.into());
+            let id = ui.get_selected().to_string();
+            s.nav.clear(&id);
+            s.nav.selected = Some(navigator::Key::connection(&id));
+            ui.set_connection_state("disconnected".into());
+            ui.set_object_path("".into());
         }
         Event::Tx(r) => {
             let info = r?;
@@ -368,6 +390,10 @@ fn event(ui: &AppWindow, s: &mut State, inbox: &Inbox) -> Result<(), String> {
             }
             s.write(w)?;
             s.secrets.insert(id.clone(), secret);
+            s.nav.clear(&id);
+            if ui.get_selected().as_str() == id {
+                ui.set_selected("".into());
+            }
             ui.set_p_password("".into());
             ui.set_ssh_password("".into());
             refresh(ui, s);
@@ -382,11 +408,19 @@ fn event(ui: &AppWindow, s: &mut State, inbox: &Inbox) -> Result<(), String> {
                 .retain(|v| text(v, "id") != id);
             s.write(w)?;
             s.secrets.remove(&id);
-            select(ui, s, "");
+            s.nav.clear(&id);
+            if ui.get_selected().as_str() == id {
+                select(ui, s, "");
+            }
             refresh(ui, s);
         }
     }
-    ui.set_status("Ready".into());
+    navigator::update_ui(ui, &s.nav, &s.w);
+    ui.set_status(if ui.get_es() {
+        "Listo".into()
+    } else {
+        "Ready".into()
+    });
     Ok(())
 }
 fn dispatch(
@@ -401,6 +435,18 @@ fn dispatch(
 ) -> Result<(), String> {
     if cmd == "result" {
         return event(ui, s, inbox);
+    }
+    if cmd == "session-states" {
+        if !ui.get_busy() && ui.get_ready() {
+            if let Ok(states) = serde_json::from_str::<HashMap<String, String>>(arg) {
+                if s.nav.states != states {
+                    s.nav.states = states;
+                    ui.set_connection_state(ss(s.nav.status(ui.get_selected().as_str())));
+                    navigator::update_ui(ui, &s.nav, &s.w);
+                }
+            }
+        }
+        return Ok(());
     }
     if ui.get_busy() || !ui.get_ready() {
         return Ok(());
@@ -435,12 +481,81 @@ fn dispatch(
         return Ok(());
     }
     match cmd {
-        "filter" => refresh(ui, s),
-        "select" => {
-            if ui.get_tx_state() != "none" {
+        "filter" => navigator::update_ui(ui, &s.nav, &s.w),
+        "tree" | "tree-open" => {
+            let key = navigator::Key::decode(arg)?;
+            let target = key.profile().to_owned();
+            if s.profile(&target).is_none() || !s.nav.valid(&key) {
+                return Ok(());
+            }
+            if target != id && ui.get_tx_state() != "none" {
                 return Err("Resolve transaction before switching connections".into());
             }
-            select(ui, s, arg);
+            if target != id {
+                select(ui, s, &target);
+            }
+            s.nav.selected = Some(key.clone());
+            match &key {
+                navigator::Key::Connection { .. } => {
+                    // A click opens a disconnected connection and retrieves metadata.
+                    // Double-click events are ignored for branches to avoid toggling twice.
+                    if cmd == "tree-open" {
+                        return Ok(());
+                    }
+                    if s.nav.toggle(&key) && !s.nav.catalogs.contains_key(&target) {
+                        navigator::update_ui(ui, &s.nav, &s.w);
+                        return dispatch(ui, s, rt, sessions, inbox, "connect", "", false);
+                    }
+                }
+                navigator::Key::Database { database, .. } => {
+                    if cmd == "tree-open" {
+                        return Ok(());
+                    }
+                    if s.nav.toggle(&key) && !s.nav.database_loaded(&target, database) {
+                        navigator::update_ui(ui, &s.nav, &s.w);
+                        return dispatch(
+                            ui,
+                            s,
+                            rt,
+                            sessions,
+                            inbox,
+                            "load-database",
+                            database,
+                            false,
+                        );
+                    }
+                }
+                navigator::Key::Schema { .. } => {
+                    if cmd == "tree" {
+                        s.nav.toggle(&key);
+                    }
+                }
+                navigator::Key::Object {
+                    database,
+                    schema,
+                    name,
+                    ..
+                } => {
+                    let p = s.profile(&target).ok_or("Select a connection")?;
+                    let engine = text(p, "engine");
+                    ui.set_object_path(
+                        [database.as_str(), schema.as_str(), name.as_str()]
+                            .into_iter()
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join("  ›  ")
+                            .into(),
+                    );
+                    ui.set_sql(navigator::preview_sql(engine, database, schema, name).into());
+                    ui.set_panel("query".into());
+                    navigator::update_ui(ui, &s.nav, &s.w);
+                    if cmd == "tree-open" {
+                        return dispatch(ui, s, rt, sessions, inbox, "run", "", false);
+                    }
+                }
+                navigator::Key::Notice { .. } => {}
+            }
+            navigator::update_ui(ui, &s.nav, &s.w);
         }
         "new" => {
             if ui.get_tx_state() != "none" {
@@ -488,6 +603,7 @@ fn dispatch(
                 w["language"] = json!(if ui.get_es() { "es" } else { "en" });
             }
             s.write(w)?;
+            navigator::update_ui(ui, &s.nav, &s.w);
         }
         "profile-save" => {
             let (p, secret) = draft(ui, s)?;
@@ -596,33 +712,20 @@ fn dispatch(
                 atomic(&p, &out)?;
             }
         }
-        "object" => {
-            let engine = text(s.profile(&id).ok_or("Select a connection")?, "engine");
-            let quote = |v: &str| {
-                if matches!(engine, "mysql" | "mariadb") {
-                    format!("`{}`", v.replace('`', "``"))
-                } else if engine == "mssql" {
-                    format!("[{}]", v.replace(']', "]]"))
-                } else {
-                    format!("\"{}\"", v.replace('"', "\"\""))
+        "run" | "objects" | "load-database" | "connect" | "disconnect" | "transaction" => {
+            if cmd == "objects" {
+                // Refresh the currently selected database without discarding other branches.
+                if let Some(db) = s
+                    .nav
+                    .selected
+                    .as_ref()
+                    .filter(|k| k.profile() == id)
+                    .and_then(|k| k.database())
+                    .map(str::to_owned)
+                {
+                    return dispatch(ui, s, rt, sessions, inbox, "load-database", &db, false);
                 }
-            };
-            let name = if engine == "sqlite" {
-                quote(arg)
-            } else {
-                arg.split('.').map(quote).collect::<Vec<_>>().join(".")
-            };
-            ui.set_sql(
-                if engine == "mssql" {
-                    format!("SELECT TOP 100 * FROM {name}")
-                } else {
-                    format!("SELECT * FROM {name} LIMIT 100")
-                }
-                .into(),
-            );
-            ui.set_panel("query".into());
-        }
-        "run" | "objects" | "connect" | "disconnect" | "transaction" => {
+            }
             let v = s.profile(&id).ok_or("Select a connection")?;
             let p: Profile = serde_json::from_value(v.clone()).map_err(err)?;
             let use_saved = flag(v, "remember");
@@ -631,11 +734,30 @@ fn dispatch(
                 password: secret.map(|x| x.password.clone()).unwrap_or_default(),
                 ssh_password: secret.map(|x| x.ssh_password.clone()).unwrap_or_default(),
             };
-            let sql = if cmd == "objects" {
-                objects_sql(&p.engine).into()
-            } else {
-                ui.get_sql().to_string()
-            };
+            let sql = ui.get_sql().to_string();
+            if matches!(cmd, "connect" | "objects") && ui.get_tx_state() != "none" {
+                return Err(
+                    "Resolve transaction before reconnecting or refreshing the explorer".into(),
+                );
+            }
+            if cmd == "load-database"
+                && !s
+                    .nav
+                    .catalogs
+                    .get(&id)
+                    .is_some_and(|c| c.databases.contains_key(arg))
+            {
+                return Err("Database not found in the explorer".into());
+            }
+            if matches!(cmd, "connect" | "objects") {
+                s.nav.clear(&id);
+                s.nav.selected = Some(navigator::Key::connection(&id));
+                s.nav.open.insert(navigator::Key::connection(&id));
+                s.nav.states.insert(id.clone(), "busy".into());
+                ui.set_connection_state("busy".into());
+                ui.set_object_path("".into());
+                navigator::update_ui(ui, &s.nav, &s.w);
+            }
             if cmd == "run"
                 && p.read_only
                 && transactions::classify(&sql, &p.engine) != transactions::Kind::Read
@@ -656,13 +778,21 @@ fn dispatch(
             ui.set_busy(true);
             rt.spawn(async move {
                 let e = match cmd.as_str() {
-                    "connect" => Event::Status(
-                        sessions.reconnect(p, secret, use_saved, 20).await,
-                        "Connected".into(),
+                    "connect" | "objects" => Event::Catalog(
+                        navigator::connect_catalog(
+                            &sessions,
+                            p,
+                            secret,
+                            use_saved,
+                            cmd == "connect",
+                        )
+                        .await,
                     ),
-                    "disconnect" => {
-                        Event::Status(sessions.disconnect(&id).await, "Disconnected".into())
-                    }
+                    "load-database" => Event::Tables(
+                        navigator::load_tables(&sessions, p, secret, use_saved, &arg).await,
+                        arg.clone(),
+                    ),
+                    "disconnect" => Event::Disconnected(sessions.disconnect(&id).await),
                     "transaction" => Event::Tx(
                         sessions
                             .transaction(p, secret, use_saved, &arg, 20, 60)
@@ -677,7 +807,7 @@ fn dispatch(
                                 r.elapsed_ms = start.elapsed().as_millis();
                                 r
                             });
-                        Event::Result(result, cmd == "objects", sql)
+                        Event::Result(result, sql)
                     }
                 };
                 let status = sessions
@@ -735,17 +865,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         page: 0,
         col: 0,
         pending: None,
+        nav: navigator::Navigator::default(),
     }));
     refresh(&ui, &state.borrow());
     ui.set_ready(true);
     suite_native::attach(&ui, rt.clone(), root, "DadoDatabase", 2);
     let sessions = Arc::new(sessions::Sessions::new());
     let reap = sessions.clone();
+    let status_weak = ui.as_weak();
     rt.spawn(async move {
         let mut timer = tokio::time::interval(Duration::from_secs(10));
         loop {
             timer.tick().await;
             reap.reap().await;
+            if let Ok(states) = serde_json::to_string(&reap.status().await) {
+                let _ = status_weak.upgrade_in_event_loop(move |ui| {
+                    ui.invoke_command("session-states".into(), states.into())
+                });
+            }
         }
     });
     let inbox = Arc::new(Mutex::new(None));

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.2] Native development preview
+
+- Unified expandable connection/database/schema tree; table and view names are displayed without database or schema prefixes.
+- Lazy metadata loading for databases, with combined search and connection-status indicators.
+- Select a table to prepare a qualified SQL preview; double-click or press Enter to load up to 100 rows.
+- The navigator distinguishes identically named tables in different databases or schemas, including identifiers with literal dots.
+- Added real MariaDB/PostgreSQL navigator fixtures to the Linux native CI job.
+
 ## [0.11.1] Native development preview
 
 - Consistent welcome and support screen with donation, update check and product-specific tip.

@@ -1,8 +1,16 @@
-# DadoDatabase native preview 0.11.1
+# DadoDatabase native preview 0.11.2
 
 This is an experimental Rust/Slint desktop build. The default pipeline builds Windows x64, Linux x64, macOS aarch64 and macOS x86_64. The legacy application remains available separately with its existing version and downloads.
 
 Native connection manager, SQL editor, paged grid, history, favorites, transaction controls, CSV/JSON export, and the original Rust database drivers and SSH/Athena code. Advanced graphical schema design, diagrams, inline cell editing, multiple result tabs and full localization are not yet at feature parity.
+
+## Database navigator
+
+The left panel is a single expandable tree. Click a saved connection to connect and discover its databases; expand a database or schema to see its tables and views. Table labels are only the object names: full identifiers are retained separately for SQL and are never split on dots. A click selects the object and prepares a preview query; double-click or press Enter to run a read-only preview (up to 100 rows). Ctrl+F / Command+F searches loaded connections and objects and temporarily reveals matching branches.
+
+MySQL/MariaDB show the non-system databases accessible to the login, loading other databases on demand. SQL Server and Athena discover their visible databases and load metadata when expanded, subject to server/catalog permissions. PostgreSQL uses the database configured in the connection and groups tables by schema; create another connection profile for another PostgreSQL database. SQLite displays its file name and objects from the main database. Metadata is bounded to 2,000 databases and 10,000 objects per loaded database, with a partial-list indicator if truncated. Search does not query unopened databases.
+
+The refresh button reloads the selected database or connection, and the explicit connection controls remain separate from expanding/collapsing the cached tree. Transaction protections and existing connection credentials are unchanged.
 
 ## Existing data
 
@@ -26,4 +34,4 @@ The Windows MSIX uses configurable Partner Center variables; without identity va
 
 ## Native screenshots (fictional data)
 
-[Light](screenshots/native-light.png) · [Dark](screenshots/native-dark.png) · [Welcome](screenshots/native-welcome.png)
+[Light](screenshots/native-light.png) · [Dark](screenshots/native-dark.png) · [Welcome](screenshots/native-welcome.png) · [Tree search](screenshots/native-search.png)
