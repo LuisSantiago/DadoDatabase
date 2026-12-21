@@ -243,7 +243,7 @@ fn renders_native_screens() {
             }
         }
     });
-    let position = slint::LogicalPosition::new(122., 346.);
+    let position = slint::LogicalPosition::new(148. + 122., 346.);
     ui.window()
         .dispatch_event(WindowEvent::PointerMoved { position });
     for _ in 0..2 {
@@ -281,7 +281,7 @@ fn renders_native_screens() {
             }
         }
     });
-    let position = slint::LogicalPosition::new(960., 584.);
+    let position = slint::LogicalPosition::new(148. + 246. + 164. + 60. + (1320. - 148. - 246. - 164. - 80.) * 0.7, 584.);
     ui.window()
         .dispatch_event(WindowEvent::PointerMoved { position });
     for _ in 0..2 {
