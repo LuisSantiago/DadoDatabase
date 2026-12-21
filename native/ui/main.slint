@@ -140,11 +140,11 @@ export component AppWindow inherits Window {
         HorizontalLayout { spacing:0; vertical-stretch:1;
             Rectangle { width:root.width<1050px ? 242px : 300px; background:DadoTheme.panel;
                 VerticalLayout { padding:root.height<680px ? 9px : 12px; spacing:root.height<680px ? 5px : 8px;
-                    Button { text:root.es ? "Nueva conexión" : "New connection"; primary:true; icon:@image-url("icons/plus.svg"); enabled:root.ready&&!root.busy; clicked => { root.command("new",""); } }
+                    Button { text:root.es ? "Nueva conexión" : "New connection"; primary:true; icon:@image-url("icons/plus.svg"); enabled:root.panel!="profile"&&root.ready&&!root.busy; clicked => { root.command("new",""); } }
                     search-input := LineEdit { focus-request:root.search-focus-request; text <=> root.search; placeholder-text:root.es ? "Buscar en el explorador…" : "Search explorer…"; edited => { root.command("filter",""); } }
                     HorizontalLayout { spacing:6px;
                         SectionTitle { text:root.es ? "Explorador" : "Database navigator"; overflow:elide; horizontal-stretch:1; }
-                        Button { icon:@image-url("icons/refresh.svg"); accessible-label:root.es ? "Actualizar explorador" : "Refresh navigator"; compact:true; enabled:!root.selected.is-empty&&!root.busy&&root.tx-state=="none"; clicked => { root.command("objects",""); } }
+                        Button { icon:@image-url("icons/refresh.svg"); accessible-label:root.es ? "Actualizar explorador" : "Refresh navigator"; compact:true; enabled:root.panel!="profile"&&!root.selected.is-empty&&!root.busy&&root.tx-state=="none"; clicked => { root.command("objects",""); } }
                     }
                     Rectangle { vertical-stretch:1; min-height:110px; background:DadoTheme.canvas; border-radius:8px; border-width:1px; border-color:DadoTheme.line;
                         HorizontalLayout { padding:5px; spacing:3px;
@@ -159,16 +159,16 @@ export component AppWindow inherits Window {
                         if root.tree-rows.length==0: Muted { width:parent.width - 16px; x:8px; y:12px; text:root.search.is-empty ? (root.es ? "Añade una conexión para empezar." : "Add a connection to get started.") : (root.es ? "No hay coincidencias." : "No matches."); }
                     }
                     HorizontalLayout { spacing:5px;
-                        Button { text:root.es ? "Editar" : "Edit"; icon:@image-url("icons/edit.svg"); compact:true; enabled:!root.selected.is-empty&&!root.busy&&root.tx-state=="none"; clicked => { root.command("edit",""); } }
-                        Button { text:root.connection-state=="connected" ? (root.es ? "Reconectar" : "Reconnect") : (root.es ? "Conectar" : "Connect"); icon:@image-url("icons/plug.svg"); compact:true; enabled:!root.selected.is-empty&&!root.busy&&root.tx-state=="none"; clicked => { root.command("connect",""); } }
+                        Button { text:root.es ? "Editar" : "Edit"; icon:@image-url("icons/edit.svg"); compact:true; enabled:root.panel!="profile"&&!root.selected.is-empty&&!root.busy&&root.tx-state=="none"; clicked => { root.command("edit",""); } }
+                        Button { text:root.connection-state=="connected" ? (root.es ? "Reconectar" : "Reconnect") : (root.es ? "Conectar" : "Connect"); icon:@image-url("icons/plug.svg"); compact:true; enabled:root.panel!="profile"&&!root.selected.is-empty&&!root.busy&&root.tx-state=="none"; clicked => { root.command("connect",""); } }
                     }
                     Divider {}
                     HorizontalLayout { spacing:5px;
-                        Button { text:"SQL"; icon:@image-url("icons/code.svg"); compact:true; ghost:true; checked:root.panel=="query"; horizontal-stretch:1; clicked => { if root.panel!="profile" { root.panel="query"; } } }
-                        Button { text:root.es ? "Historial" : "History"; icon:@image-url("icons/star.svg"); compact:true; ghost:true; checked:root.panel=="history"; enabled:!root.editing-cell; horizontal-stretch:1; clicked => { if root.panel!="profile" { root.panel="history"; } } }
+                        Button { text:"SQL"; icon:@image-url("icons/code.svg"); compact:true; ghost:true; checked:root.panel=="query"; enabled:root.panel!="profile"; horizontal-stretch:1; clicked => { root.panel="query"; } }
+                        Button { text:root.es ? "Historial" : "History"; icon:@image-url("icons/star.svg"); compact:true; ghost:true; checked:root.panel=="history"; enabled:!root.editing-cell&&root.panel!="profile"; horizontal-stretch:1; clicked => { root.panel="history"; } }
                     }
                     HorizontalLayout { spacing:5px;
-                        Button { text:root.es ? "Ajustes" : "Settings"; icon:@image-url("icons/settings.svg"); compact:true; ghost:true; checked:root.panel=="settings"; enabled:!root.editing-cell; horizontal-stretch:1; clicked => { if root.panel!="profile" { root.panel="settings"; } } }
+                        Button { text:root.es ? "Ajustes" : "Settings"; icon:@image-url("icons/settings.svg"); compact:true; ghost:true; checked:root.panel=="settings"; enabled:!root.editing-cell&&root.panel!="profile"; horizontal-stretch:1; clicked => { root.panel="settings"; } }
                         Button { text:root.es ? "Soporte" : "Support"; icon:@image-url("icons/info.svg"); compact:true; ghost:true; horizontal-stretch:1; clicked => { root.suite-command("open"); } }
                     }
                     Muted { text:"v"+root.version; }
@@ -299,16 +299,16 @@ export component AppWindow inherits Window {
                     Divider {}
                     FieldLabel { text:root.es ? "Nombre" : "Name"; } LineEdit { text <=> root.p-name; }
                     FieldLabel { text:root.es ? "Motor" : "Engine"; } ComboBox { model:["sqlite","postgres","mysql","mariadb","mssql","athena"]; current-value <=> root.p-engine; selected => { root.command("engine",""); } }
-                    if root.p-engine!="sqlite"&&root.p-engine!="athena": HorizontalLayout { VerticalLayout { FieldLabel { text:"Host"; } LineEdit { text <=> root.p-host; } } VerticalLayout { FieldLabel { text:root.es ? "Puerto" : "Port"; } LineEdit { text <=> root.p-port; } } }
+                    if root.p-engine!="sqlite"&&root.p-engine!="athena": HorizontalLayout { spacing:12px; VerticalLayout { FieldLabel { text:"Host"; } LineEdit { text <=> root.p-host; } } VerticalLayout { width:114px; FieldLabel { text:root.es ? "Puerto" : "Port"; } LineEdit { text <=> root.p-port; } } }
                     FieldLabel { text:root.p-engine=="sqlite"?(root.es ? "Archivo SQLite" : "SQLite file"):(root.es ? "Base de datos" : "Database"); } HorizontalLayout { LineEdit { text <=> root.p-db; } if root.p-engine=="sqlite": Button { text:root.es ? "Elegir" : "Browse"; icon:@image-url("icons/folder.svg"); clicked => { root.command("sqlite-file",""); } } }
-                    if root.p-engine!="sqlite"&&root.p-engine!="athena": HorizontalLayout { VerticalLayout { FieldLabel { text:root.es ? "Usuario" : "User"; } LineEdit { text <=> root.p-user; } } VerticalLayout { FieldLabel { text:root.es ? "Contraseña" : "Password"; } LineEdit { text <=> root.p-password; input-type:password; } } }
+                    if root.p-engine!="sqlite"&&root.p-engine!="athena": HorizontalLayout { spacing:12px; VerticalLayout { FieldLabel { text:root.es ? "Usuario" : "User"; } LineEdit { text <=> root.p-user; } } VerticalLayout { FieldLabel { text:root.es ? "Contraseña" : "Password"; } LineEdit { text <=> root.p-password; input-type:password; } } }
                     if !root.profile-id.is-empty&&root.p-engine!="sqlite"&&root.p-engine!="athena": Muted { wrap:word-wrap; text:root.es ? "En blanco se conserva la contraseña. Si cambias de servidor, puerto, usuario, motor o SSH, o desactivas TLS, vuelve a introducir las claves." : "Leave blank to keep passwords. Enter them again after changing host, port, user, engine or SSH, or disabling TLS."; }
                     Divider {}
                     SectionTitle { text:root.es ? "Seguridad" : "Security"; }
                     CheckBox { text:root.es ? "Solo lectura" : "Read only"; checked <=> root.p-readonly; }
                     if root.p-engine!="sqlite"&&root.p-engine!="athena": CheckBox { text:"TLS"; checked <=> root.p-tls; }
                     CheckBox { text:root.es ? "Producción (confirmar escrituras)" : "Production (confirm writes)"; checked <=> root.p-production; }
-                    CheckBox { text:root.es ? "Guardar credenciales en el llavero del sistema" : "Store credentials in system keyring"; checked <=> root.p-remember; }
+                    if root.p-engine!="sqlite"&&root.p-engine!="athena": CheckBox { text:root.es ? "Guardar credenciales en el llavero del sistema" : "Store credentials in system keyring"; checked <=> root.p-remember; }
                     if root.p-engine!="sqlite"&&root.p-engine!="athena": CheckBox { text:root.es ? "Túnel SSH" : "SSH tunnel"; checked <=> root.p-ssh; }
                     if root.p-ssh&&root.p-engine!="sqlite"&&root.p-engine!="athena": VerticalLayout { spacing:7px;
                         FieldLabel { text:"SSH host / port"; } HorizontalLayout { LineEdit { text <=> root.ssh-host; } LineEdit { text <=> root.ssh-port; } }
@@ -323,7 +323,8 @@ export component AppWindow inherits Window {
                         FieldLabel { text:"Catalog / workgroup"; } HorizontalLayout { LineEdit { text <=> root.aws-catalog; } LineEdit { text <=> root.aws-workgroup; } }
                         FieldLabel { text:"S3 output"; } LineEdit { text <=> root.aws-output; }
                     }
-                    if !root.profile-id.is-empty: Button { text:root.es ? "Eliminar conexión" : "Delete connection"; icon:@image-url("icons/trash.svg"); danger:true; clicked => { root.command("profile-delete",""); } }
+                    Divider {}
+                    if !root.profile-id.is-empty: Button { enabled:!root.busy; text:root.es ? "Eliminar conexión" : "Delete connection"; icon:@image-url("icons/trash.svg"); danger:true; clicked => { root.command("profile-delete",""); } }
                 } }
             }
             if root.panel=="history": Rectangle { horizontal-stretch:1; background:DadoTheme.panel; VerticalLayout { padding:20px; spacing:10px; Heading { text:root.es ? "Historial y favoritas" : "History & favorites"; } SectionTitle { text:root.es ? "Consultas favoritas" : "Favorite queries"; } ListView { for v[i] in root.favorites: SideButton { text:v; icon:@image-url("icons/star.svg"); clicked => { root.command("load-favorite",""+i); } } } Divider {} SectionTitle { text:root.es ? "Historial" : "History"; } ListView { for h[i] in root.history: SideButton { text:h; icon:@image-url("icons/code.svg"); clicked => { root.command("load-history",""+i); } } } } }

@@ -708,7 +708,7 @@ fn dispatch(
         return Ok(());
     }
     let id = ui.get_selected().to_string();
-    if ui.get_panel()=="profile" && !matches!(cmd, "profile-save"|"profile-test"|"profile-cancel"|"profile-delete"|"engine"|"sqlite-file"|"filter") {
+    if ui.get_panel()=="profile" && !matches!(cmd, "profile-save"|"profile-test"|"profile-cancel"|"profile-delete"|"engine"|"sqlite-file"|"filter"|"theme") {
         return Err("Guarda o cancela primero / Save or cancel first".into());
     }
     let navigation = matches!(

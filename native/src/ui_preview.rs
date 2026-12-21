@@ -308,5 +308,30 @@ fn renders_native_screens() {
         "{:?}",
         cell_calls.borrow()
     );
+    ui.set_editing_cell(false);
+    let original = json!({"id":"dev","name":"Dev","engine":"postgres","database":"inventory",
+        "host":"localhost","port":5432,"user":"tester","tls":true,"readOnly":true});
+    let state = State {
+        root: PathBuf::new(), w: json!({"profiles":[original.clone()]}),
+        secrets: HashMap::from([("dev".to_owned(), Secrets {
+            password: "example".into(), ..Default::default()
+        })]),
+        result: ResultSet::default(), page:0, col:0, pending:None,
+        nav:navigator::Navigator::default(), grid:None, selection:None, clipboard:None,
+    };
+    edit(&ui, Some(&original));
+    assert!(ui.get_p_password().is_empty());
+    ui.set_p_name("Renamed".into());
+    render(&window, "database-edit", 900, 600);
+    let (updated, secret) = draft(&ui, &state).unwrap();
+    assert_eq!(updated["id"], "dev");
+    assert_eq!(updated["name"], "Renamed");
+    assert_eq!(secret.password, "example");
+    assert!(updated.get("password").is_none());
+    ui.set_p_host("other.example".into());
+    assert!(draft(&ui, &state).unwrap().1.password.is_empty());
+    ui.set_p_port("70000".into());
+    assert!(draft(&ui, &state).is_err());
+    assert_eq!(state.profile("dev"), Some(&original));
     ui.hide().unwrap();
 }
