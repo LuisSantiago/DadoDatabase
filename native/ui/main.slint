@@ -149,9 +149,9 @@ export component AppWindow inherits Window {
                     Rectangle { vertical-stretch:1; min-height:110px; background:DadoTheme.canvas; border-radius:8px; border-width:1px; border-color:DadoTheme.line;
                         HorizontalLayout { padding:5px; spacing:3px;
                             nav-list := ListView { vertical-scrollbar-policy:always-off; horizontal-scrollbar-policy:always-off; vertical-stretch:1;
-                                for entry in root.tree-rows: HorizontalLayout { width:nav-list.visible-width; height:34px;
-                                    NavigatorItem { horizontal-stretch:1; item:entry; enabled:root.ready&&!root.busy&&root.panel!="profile"; activate(open) => { root.command(open ? "tree-open" : "tree",entry.key); } }
-                                    if entry.kind=="connection": Button { icon:@image-url("icons/edit.svg"); compact:true; ghost:true; accessible-label:(root.es ? "Editar " : "Edit ") + entry.label; enabled:root.panel!="profile"&&!root.busy&&root.tx-state=="none"; clicked => { root.command("edit",entry.key); } }
+                                for entry in root.tree-rows: Rectangle { width:nav-list.visible-width; height:29px;
+                                    NavigatorItem { width:parent.width - (entry.kind=="connection" ? 36px : 0px); item:entry; enabled:root.ready&&!root.busy&&root.panel!="profile"; activate(open) => { root.command(open ? "tree-open" : "tree",entry.key); } }
+                                    if entry.kind=="connection": Button { x:parent.width - 35px; min-height:28px; height:28px; icon:@image-url("icons/edit.svg"); compact:true; ghost:true; accessible-label:(root.es ? "Editar " : "Edit ") + entry.label; enabled:root.panel!="profile"&&!root.busy&&root.tx-state=="none"; clicked => { root.command("edit",entry.key); } }
                                 }
                             }
                             ScrollRail { content-size:nav-list.content-height; viewport-size:nav-list.visible-height; position <=> nav-list.content-y; }
