@@ -61,6 +61,9 @@ jobs:
           docker run -d --name dado-postgres -p 127.0.0.1:5433:5432 -e POSTGRES_DB=sample -e POSTGRES_USER=dado -e POSTGRES_PASSWORD=dado-ci-fixture postgres:17
           for i in {1..60}; do if docker exec dado-postgres pg_isready -h 127.0.0.1 -U dado -d sample >/dev/null 2>&1; then break; fi; sleep 2; done
           docker exec dado-postgres psql -v ON_ERROR_STOP=1 -U dado -d sample -c 'CREATE SCHEMA nav_a; CREATE SCHEMA nav_b; CREATE TABLE nav_a."same.name"(id int); CREATE TABLE nav_b."same.name"(id int); INSERT INTO nav_b."same.name" VALUES(2);'
+      - name: Enable visual review of synthetic data
+        if: runner.os == 'Linux'
+        run: echo "DADO_RENDER_PREVIEW_DIR=$RUNNER_TEMP/preview" >> "$GITHUB_ENV"
       - run: cargo test --locked --manifest-path native/Cargo.toml --target ${{ matrix.target }}
         env:
           DADO_MARIADB_TEST: ${{ runner.os == 'Linux' && '1' || '0' }}
@@ -68,6 +71,13 @@ jobs:
       - name: Remove disposable database fixtures
         if: always() && runner.os == 'Linux'
         run: docker rm -f dado-mariadb dado-postgres || true
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: native-ui
+          path: ${{ runner.temp }}/preview/*.png
+          retention-days: 7
+          if-no-files-found: error
       - run: cargo build --release --locked --manifest-path native/Cargo.toml --target ${{ matrix.target }}
       - name: Package Windows
         if: runner.os == 'Windows'

@@ -351,14 +351,32 @@ fn edit(ui: &AppWindow, p: Option<&Value>) {
     ui.set_ssh_known(ss(text(sh, "knownHosts")));
     ui.set_ssh_password("".into());
     let aws = &v["aws"];
-    if aws.is_object() {
-        ui.set_aws_region(ss(text(aws, "region")));
-        ui.set_aws_profile(ss(text(aws, "profile")));
-        ui.set_aws_catalog(ss(text(aws, "catalog")));
-        ui.set_aws_workgroup(ss(text(aws, "workgroup")));
-        ui.set_aws_output(ss(text(aws, "output")));
-    }
+    let setting = |k: &str, fallback: &str| ss(aws[k].as_str().unwrap_or(fallback));
+    ui.set_aws_region(setting("region", "eu-west-1"));
+    ui.set_aws_profile(setting("profile", "default"));
+    ui.set_aws_catalog(setting("catalog", "AwsDataCatalog"));
+    ui.set_aws_workgroup(setting("workgroup", "primary"));
+    ui.set_aws_output(setting("output", ""));
+    ui.set_status("".into());
     ui.set_panel("profile".into());
+}
+fn valid_port(value: &str) -> Option<u16> {
+    value.trim().parse::<u16>().ok().filter(|n| *n > 0)
+}
+fn same_target(a: &Value, b: &Value) -> bool {
+    ["engine", "host", "port", "user", "ssh"].iter().all(|k| a[*k] == b[*k])
+        && !(flag(a, "tls") && !flag(b, "tls"))
+}
+#[test]
+fn profile_validation() {
+    assert_eq!(valid_port(" 5432 "), Some(5432));
+    for v in ["0","65536","", "-1"] { assert_eq!(valid_port(v), None); }
+    let a = json!({"host":"localhost","name":"Dev","tls":true});
+    let mut b = a.clone();
+    b["name"] = json!("Renamed");
+    assert!(same_target(&a, &b));
+    b["host"] = json!("other");
+    assert!(!same_target(&a, &b));
 }
 fn draft(ui: &AppWindow, s: &State) -> Result<(Value, Secrets), String> {
     let id = if ui.get_profile_id().is_empty() {
@@ -373,29 +391,47 @@ fn draft(ui: &AppWindow, s: &State) -> Result<(Value, Secrets), String> {
     {
         return Err("Name and database/file are required".into());
     }
-    p["name"] = json!(ui.get_p_name().as_str());
+    let remote = !matches!(ui.get_p_engine().as_str(), "athena" | "sqlite");
+    let port = if remote {
+        if ui.get_p_host().trim().is_empty() { return Err("Host required / Indica el servidor".into()); }
+        valid_port(&ui.get_p_port()).ok_or("Puerto / Port: 1-65535")?
+    } else { 0 };
+    if remote && ui.get_p_ssh() && (ui.get_ssh_host().trim().is_empty()
+        || ui.get_ssh_user().trim().is_empty() || valid_port(&ui.get_ssh_port()).is_none()
+        || (ui.get_ssh_auth()=="key" && ui.get_ssh_key().trim().is_empty())) {
+        return Err("SSH: revisa servidor, puerto, usuario y clave / Check host, port, user and key".into());
+    }
+    p["name"] = json!(ui.get_p_name().trim());
     p["engine"] = json!(ui.get_p_engine().as_str());
-    p["host"] = json!(ui.get_p_host().as_str());
-    p["port"] = json!(ui.get_p_port().parse::<u16>().map_err(|_| "Invalid port")?);
+    p["host"] = json!(ui.get_p_host().trim());
+    p["port"] = json!(port);
     p["database"] = json!(ui.get_p_db().as_str());
     p["user"] = json!(ui.get_p_user().as_str());
     p["tls"] = json!(ui.get_p_tls());
     p["readOnly"] = json!(ui.get_p_readonly());
     p["production"] = json!(ui.get_p_production());
-    p["remember"] = json!(ui.get_p_remember());
+    p["remember"] = json!(remote && ui.get_p_remember());
     p["ssh"] = if ui.get_p_ssh() && !matches!(ui.get_p_engine().as_str(), "sqlite" | "athena") {
-        json!({"host":ui.get_ssh_host().as_str(),"port":ui.get_ssh_port().parse::<u16>().map_err(|_|"Invalid SSH port")?,"user":ui.get_ssh_user().as_str(),"auth":ui.get_ssh_auth().as_str(),"keyPath":ui.get_ssh_key().as_str(),"knownHosts":ui.get_ssh_known().as_str()})
+        json!({"host":ui.get_ssh_host().as_str(),"port":ui.get_ssh_port().trim().parse::<u16>().map_err(|_|"Invalid SSH port")?,"user":ui.get_ssh_user().as_str(),"auth":ui.get_ssh_auth().as_str(),"keyPath":ui.get_ssh_key().as_str(),"knownHosts":ui.get_ssh_known().as_str()})
     } else {
         Value::Null
     };
     if ui.get_p_engine() == "athena" {
         p["aws"] = json!({"region":ui.get_aws_region().as_str(),"profile":ui.get_aws_profile().as_str(),"catalog":ui.get_aws_catalog().as_str(),"workgroup":ui.get_aws_workgroup().as_str(),"output":ui.get_aws_output().as_str()})
     }
+    if ui.get_p_engine() != "athena" { p["aws"] = Value::Null; }
     let _: Profile = serde_json::from_value(p.clone()).map_err(err)?;
-    let secrets = Secrets {
-        password: ui.get_p_password().to_string(),
-        ssh_password: ui.get_ssh_password().to_string(),
-    };
+    let mut secrets = Secrets::default();
+    if remote {
+        secrets.password = ui.get_p_password().to_string();
+        if ui.get_p_ssh() { secrets.ssh_password = ui.get_ssh_password().to_string(); }
+        if s.profile(&id).is_some_and(|old| same_target(old, &p)) {
+            if let Some(previous) = s.secrets.get(&id) {
+                if secrets.password.is_empty() { secrets.password.clone_from(&previous.password); }
+                if secrets.ssh_password.is_empty() { secrets.ssh_password.clone_from(&previous.ssh_password); }
+            }
+        }
+    }
     Ok((p, secrets))
 }
 fn select(ui: &AppWindow, s: &mut State, id: &str) {
@@ -432,6 +468,7 @@ enum Event {
     Tables(Result<navigator::Tables, String>, String),
     Disconnected(Result<(), String>),
     Tx(Result<transactions::Info, String>),
+    Tested(Result<(), String>),
     Saved(Result<(), String>, Value, Secrets),
     Deleted(Result<(), String>, String),
 }
@@ -573,6 +610,11 @@ fn event(ui: &AppWindow, s: &mut State, inbox: &Inbox) -> Result<(), String> {
             let info = r?;
             ui.set_tx_state(info.state.into());
         }
+        Event::Tested(r) => {
+            r?;
+            ui.set_status(ss(if ui.get_es() { "Conexión correcta. Cambios sin guardar." } else { "Connected successfully. Changes not saved." }));
+            return Ok(());
+        }
         Event::Saved(r, p, secret) => {
             r?;
             let id = text(&p, "id").to_owned();
@@ -607,6 +649,9 @@ fn event(ui: &AppWindow, s: &mut State, inbox: &Inbox) -> Result<(), String> {
                 .retain(|v| text(v, "id") != id);
             s.write(w)?;
             s.secrets.remove(&id);
+            ui.set_panel("query".into());
+            ui.set_p_password("".into());
+            ui.set_ssh_password("".into());
             s.nav.clear(&id);
             if ui.get_selected().as_str() == id {
                 select(ui, s, "");
@@ -663,6 +708,9 @@ fn dispatch(
         return Ok(());
     }
     let id = ui.get_selected().to_string();
+    if ui.get_panel()=="profile" && !matches!(cmd, "profile-save"|"profile-test"|"profile-cancel"|"profile-delete"|"engine"|"sqlite-file"|"filter"|"theme") {
+        return Err("Guarda o cancela primero / Save or cancel first".into());
+    }
     let navigation = matches!(
         cmd,
         "tree"
@@ -718,7 +766,9 @@ fn dispatch(
         });
     if needs_confirmation && !confirmed {
         s.pending = Some((cmd.into(), arg.into()));
-        ui.set_confirm_text(ss(if cmd=="grid-save" {
+        ui.set_confirm_text(ss(if cmd=="profile-delete" {
+            if ui.get_es() {"¿Eliminar este perfil y sus credenciales guardadas?"} else {"Delete this profile and its saved credentials?"}
+        }else if cmd=="grid-save" {
             if ui.get_es() {"Guardar los cambios pendientes en una única transacción. ¿Continuar?"}else{"Save staged changes in one transaction. Continue?"}
         }else if cmd=="grid-discard"{
             if ui.get_es(){"Descartar los cambios locales. Si el guardado fue incierto, comprueba los datos antes de volver a editar."}else{"Discard local edits. If the save outcome was uncertain, verify the database before editing again."}
@@ -1078,7 +1128,9 @@ fn dispatch(
             if ui.get_tx_state() != "none" {
                 return Err("Resolve transaction first".into());
             }
-            edit(ui, s.profile(&id))
+            let target = if arg.is_empty() { id } else { navigator::Key::decode(arg)?.profile().to_owned() };
+            let profile = s.profile(&target).ok_or("Select a connection")?;
+            edit(ui, Some(profile))
         }
         "profile-cancel" => {
             ui.set_p_password("".into());
@@ -1117,30 +1169,43 @@ fn dispatch(
             navigator::update_ui(ui, &s.nav, &s.w);
             show_result(ui, s);
         }
-        "profile-save" => {
+        "profile-save" | "profile-test" => {
             let (p, secret) = draft(ui, s)?;
             let id = text(&p, "id").to_owned();
             let remember = flag(&p, "remember");
             let old_remember = s.profile(&id).is_some_and(|v| flag(v, "remember"));
-            let k = Secrets {
-                password: secret.password.clone(),
-                ssh_password: secret.ssh_password.clone(),
-            };
+            let reuse = old_remember && s.profile(&id).is_some_and(|old| same_target(old, &p));
+            let testing = cmd == "profile-test";
+            let profile: Profile = serde_json::from_value(p.clone()).map_err(err)?;
+            if testing && profile.engine == "sqlite" && !Path::new(&profile.database).is_file() {
+                return Err("Elige un archivo existente / Choose an existing file".into());
+            }
             let sessions = sessions.clone();
             let weak = ui.as_weak();
             let inbox = inbox.clone();
             ui.set_busy(true);
+            ui.set_status("".into());
             rt.spawn(async move {
+                let secret = match fill(id.clone(), secret, reuse).await {
+                    Ok(v) => v,
+                    Err(e) => return send(weak, inbox, Event::Tested(Err(e)), None),
+                };
+                if testing {
+                    let result = sessions::Sessions::new().reconnect(profile, secret, false, 15).await;
+                    send(weak, inbox, Event::Tested(result), None);
+                    return;
+                }
                 let result = async {
                     sessions.disconnect(&id).await?;
+                    if old_remember && (!remember || !reuse) { forget_secrets(id.clone()).await?; }
                     if remember {
-                        remember_secrets(id, k).await?
-                    } else if old_remember {
-                        forget_secrets(id).await?
+                        remember_secrets(id, Secrets {
+                            password: secret.password.clone(),
+                            ssh_password: secret.ssh_password.clone(),
+                        }).await?;
                     }
                     Ok(())
-                }
-                .await;
+                }.await;
                 send(weak, inbox, Event::Saved(result, p, secret), None);
             });
         }
